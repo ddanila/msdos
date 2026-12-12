@@ -39,12 +39,12 @@ import sys
 # Eight 16-bit handoff fields: memory snapshots and selection counts.
 open(sys.argv[1], "wb").write(struct.pack("<8H", 0, 0, 0, 0, 3, 3, 0, 0))
 records = [
-    (0x5A53, 1, 5001, 1),
+    (0x5A53, 1, 5401, 1),
     (0x4C53, 1, 6000, 0),
-    (0x5A53, 2, 3251, 1),
-    (0x4C53, 2, 3300, 0),
-    (0x5A53, 3, 3251, 1),
-    (0x4C53, 3, 3300, 0),
+    (0x5A53, 2, 3001, 1),
+    (0x4C53, 2, 3050, 0),
+    (0x5A53, 3, 3001, 1),
+    (0x4C53, 3, 3050, 0),
 ]
 open(sys.argv[2], "wb").write(b"".join(struct.pack("<4H", *r) for r in records))
 PY
@@ -64,16 +64,16 @@ fi
 
 autoexec="$(mcopy -i "$IMAGE" ::AUTOEXEC.BAT - 2>/dev/null | tr -d '\r')"
 status="$(mcopy -i "$IMAGE" ::MEMMAKER.STS - 2>/dev/null | tr -d '\r')"
-# The two medium residents fit, including the second load's peak demand;
-# a large-plus-medium pair cannot fit. Reject an unsuitable arena explicitly.
+# Two medium loads peak at 3000 + 3050 paragraphs, below 95 KiB.
+# Even after loading, large + medium need 8400 paragraphs, above 128 KiB.
 upper_kib=$(sed -n 's/^Measured largest UMB: \([0-9]*\)K$/\1/p' <<<"$status")
-if [[ -z "$upper_kib" || "$upper_kib" -lt 103 || "$upper_kib" -gt 128 ]]; then
-    echo "FAIL: optimizer fixture requires a 103..128 KiB arena; measured ${upper_kib:-unknown} KiB" >&2
+if [[ -z "$upper_kib" || "$upper_kib" -lt 95 || "$upper_kib" -gt 128 ]]; then
+    echo "FAIL: optimizer fixture requires a 95..128 KiB arena; measured ${upper_kib:-unknown} KiB" >&2
     exit 1
 fi
 grep -q '^ECHO LARGE$' <<<"$autoexec"
 ! grep -q '^LH ECHO LARGE$' <<<"$autoexec"
-grep -Eq '^LH /L:[0-9]+,52800 ECHO MEDIUM1$' <<<"$autoexec"
-grep -Eq '^LH /L:[0-9]+,52800 ECHO MEDIUM2$' <<<"$autoexec"
-grep -q 'TSRs placed high by measured optimizer: 2, 6500 paragraphs' <<<"$status"
-echo '  PASS: MemMaker exact optimizer selects 6500 paragraphs over the 5000-paragraph first fit'
+grep -Eq '^LH /L:[0-9]+,48800 ECHO MEDIUM1$' <<<"$autoexec"
+grep -Eq '^LH /L:[0-9]+,48800 ECHO MEDIUM2$' <<<"$autoexec"
+grep -q 'TSRs placed high by measured optimizer: 2, 6000 paragraphs' <<<"$status"
+echo '  PASS: MemMaker exact optimizer selects 6000 paragraphs over the 5400-paragraph first fit'
