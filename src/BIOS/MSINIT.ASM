@@ -753,6 +753,12 @@ ORG_KEY:
 	int	13h	    ;SB 	; call ROM-BIOS to get number of drives
 ;SB33021********************************************************************
 	JC	ENDDRV			;CARRY INDICATES OLD ROM, SO NO HARDFILE
+; DOHARD installs only BDSH and BDSX. FDISK queries INT 13h directly
+; for additional physical disks, which have no DOS descriptor here.
+	CMP	DL,2
+	JBE	STORE_HNUM
+	MOV	DL,2
+STORE_HNUM:
 	MOV	HNUM,DL
 ENDDRV:
 	MESSAGE FTESTINIT,<"SETTING UP BDSS",CR,LF>
