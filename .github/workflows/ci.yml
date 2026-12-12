@@ -19,8 +19,11 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Grant KVM access
-        run: chmod 666 /dev/kvm
+      - name: Prepare container for build and tests
+        run: |
+          # Checkout's temporary Git configuration expires before make lists tracked inputs.
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          chmod 666 /dev/kvm
 
       - name: Build kvikdos
         run: make -C kvikdos kvikdos-soft
