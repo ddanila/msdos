@@ -32,12 +32,21 @@ separately installed ROM set; see [EMULATION.md](EMULATION.md).
 The tests require GNU utilities such as `timeout` and `dd`; keep the coreutils
 path above in your test shell. Use `gmake` instead of `make` on macOS.
 
+## Local commands
+
+Run `make help` for common tasks or `make help-tests | grep memmaker` to find
+individual tests by name. Use `make doctor` to check the host, required tools,
+pinned submodules and local JWasm installation without starting a build.
+It reports missing prerequisites together and exits nonzero on failure.
+On macOS use `gmake` for these commands too.
+
 ## Build and test
 
 ```sh
 git clone --recurse-submodules https://github.com/ddanila/msdos.git
 cd msdos
 ./jwasm/build.sh
+make doctor
 make
 make test
 make deploy
@@ -57,6 +66,10 @@ The deployed floppy is written to `out/floppy.img`. Boot it interactively with:
 ```sh
 ./run-qemu.sh
 ```
+
+Pass a raw floppy image path to `./run-qemu.sh` to boot a different image.
+QEMU selects the display backend. To rebuild and boot in one step, use
+`make run-boot`.
 
 ## Documentation
 

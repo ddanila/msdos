@@ -50,6 +50,28 @@ KVIKDOS_SOFT_BIN  := kvikdos/kvikdos-soft
 
 all: build-all
 
+.PHONY: help help-tests doctor
+help:
+	@printf '%s\n' \
+	    'Usage: $(MAKE) [target]' \
+	    '  doctor         Check host tools, assembler and submodules' \
+	    '  all            Build the system (default)' \
+	    '  deploy         Build out/floppy.img' \
+	    '  run-boot       Deploy and boot the floppy in QEMU' \
+	    '  distribution   Build the installation disk set' \
+	    '  test           Run the integration suite' \
+	    '  help-tests     List individual test targets' \
+	    '  clean          Remove build products' \
+	    '' \
+	    'Example: $(MAKE) help-tests | grep memmaker' \
+	    'Use MEMORY_PROFILE=baseline for the baseline layout.'
+
+help-tests:
+	@awk -F: '/^test-[[:alnum:]_-]+:/ { print $$1 }' $(MAKEFILE_LIST) | LC_ALL=C sort -u
+
+doctor:
+	@bash tools/doctor.sh
+
 build-all: messages mapper boot inc bios dos cmd dev select memm
 
 # Force kvikdos's portable path while predefining Linux-compatible KVM types;
@@ -1367,7 +1389,7 @@ deploy: build-all
 	+$(MAKE) $(FLOPPY)
 
 run-boot: deploy
-	qemu-system-i386 -fda $(FLOPPY) -boot a -m 4
+	./run-qemu.sh "$(FLOPPY)"
 
 test-emm386-qemu: deploy
 	bash tests/test_emm386_qemu.sh
