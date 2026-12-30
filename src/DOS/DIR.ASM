@@ -100,6 +100,8 @@ ASSUME	DS:NOTHING
 	JZ	FREE
 	CMP	AH,BYTE PTR [DELALL]	; Free entry?
 	JZ	FREE
+	CMP	BYTE PTR [BX+11],0Fh	; VFAT name slots are not volume labels
+	JE	SkipNameSlot
 	TEST	BYTE PTR [BX+11],attr_volume_id
 					; Volume ID file?
 	JZ	CHKFNAM 		; NO
@@ -117,6 +119,7 @@ CHKFNAM:
 NO_E5:
 	CALL	MetaCompare
 	JZ	FOUND
+SkipNameSlot:
 	POP	DS
 
 	entry	NEXTENT
