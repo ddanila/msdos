@@ -36,8 +36,10 @@ must be explicitly versioned and must never silently convert a retail CVF.
 
 MSBACKUP, MSAV, VSAFE, DOSSHELL, Task Swapper, and Windows-only companion tools
 are excluded. DOS BACKUP/RESTORE and the independent EGA.SYS driver remain in
-scope. FAT32, VFAT long filenames, and Windows 9x protected-mode extensions are
-also excluded. Windows installer acceptance does not expand that scope.
+scope. FAT32 and Windows 9x protected-mode extensions are also excluded.
+[Optional VFAT services](src/CMD/LFN/README.md) are an extension outside
+the retail compatibility baseline. Windows installer acceptance does not expand
+that scope.
 
 Supplemental Disk exceptions are KBDBUF.SYS, CV.COM, and PRINTFIX.COM: their
 legacy hardware/debugger workarounds are non-goals. DRVBOOT.BAT belongs with

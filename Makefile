@@ -57,6 +57,7 @@ help:
 	    '  doctor         Check host tools, assembler and submodules' \
 	    '  all            Build the system (default)' \
 	    '  deploy         Build out/floppy.img' \
+	    '  lfn-floppy     Build out/floppy-lfn.img with LFN.EXE' \
 	    '  run-boot       Deploy and boot the floppy in QEMU' \
 	    '  distribution   Build the installation disk set' \
 	    '  test           Run the integration suite' \
@@ -1567,3 +1568,22 @@ TEST_FAST += test-label test-int21-file-memory-qemu test-int21-path-errors-qemu
 $(TEST_FAST): | $(KVIKDOS_SOFT_BIN) deploy
 test-fast: $(TEST_FAST)
 	bash tests/run_tests.sh
+
+.PHONY: test-lfn-qemu lfn-floppy test-lfn-vc-qemu
+ifeq ($(FLOPPY_IMAGE),)
+test-lfn-qemu test-lfn-vc-qemu: deploy
+endif
+
+test-lfn-qemu: lfn
+	bash tests/test_lfn_qemu.sh
+
+lfn-floppy: deploy lfn
+	@set -e; image=$$(mktemp "$(OUT)/lfn.XXXXXX"); \
+	trap 'rm -f "$$image"' EXIT; \
+	cp "$(FLOPPY)" "$$image"; \
+	mcopy -i "$$image" "$(LFN_DIR)/LFN.EXE" ::LFN.EXE; \
+	printf '@ECHO OFF\r\nLFN.EXE\r\n' | mcopy -o -i "$$image" - ::AUTOEXEC.BAT; \
+	mv "$$image" "$(OUT)/floppy-lfn.img"
+
+test-lfn-vc-qemu: lfn
+	bash tests/test_lfn_vc_qemu.sh
