@@ -133,7 +133,7 @@ check_help() {
     local tool="$2"
     local expected="$3"
     local output
-    output=$(timeout 30 "$BIN/dos-run" "$SRC/$tool" /? 2>/dev/null) || {
+    output=$(timeout 30 "$BIN/dos-run" "$SRC/$tool" '/?' 2>/dev/null) || {
         rc=$?
         if [[ $rc -eq 124 ]]; then
             fail "$name /?  (timed out after 30s)"
@@ -1757,7 +1757,8 @@ else
 fi
 out=$(run_dos CMD/COMMAND/COMMAND.COM /C 'DIR C:\CMD\COMMAND\KVDIR5 /A:-D /B /O:E') || true
 ordered=$(printf '%s\n' "$out" | tr -d '\r' | grep -E '^(ALPHA\.TXT|MID\.BIN|ZETA\.TXT)$' || true)
-if [[ "$ordered" == $'MID.BIN\nALPHA.TXT\nZETA.TXT' ]]; then
+# Files with the same extension stay in directory order, which is up to the host.
+if [[ "$ordered" == $'MID.BIN\nALPHA.TXT\nZETA.TXT' || "$ordered" == $'MID.BIN\nZETA.TXT\nALPHA.TXT' ]]; then
     ok "COMMAND.COM DIR /O:E (extension order)"
 else
     fail "COMMAND.COM DIR /O:E order (got: $out)"

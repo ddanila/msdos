@@ -27,7 +27,7 @@ cp "$ROOT/src/CMD/COMMAND/COMMAND.LNK" "$work/"
 report_options=(--critical-split)
 if [[ "$reclaim" == 1 ]]; then report_options+=(--critical-reclaim); fi
 python3 "$ROOT/tests/report_command_residency.py" --check "${report_options[@]}" \
-    --switches "$ROOT/src/CMD/COMMAND/comsw.asm" \
+    --switches "$ROOT/src/CMD/COMMAND/COMSW.ASM" \
     "$work/COMMAND.MAP" "$work/COMMAND.COM" > "$work/residency.md"
 cp "$ROOT/out/floppy.img" "$work/floppy.img"
 mcopy -o -i "$work/floppy.img" "$work/COMMAND.COM" ::COMMAND.COM

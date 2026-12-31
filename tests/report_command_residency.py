@@ -258,7 +258,7 @@ def main() -> int:
     parser.add_argument("binary", type=Path, help="COMMAND.COM built from the map")
     parser.add_argument(
         "--switches", type=Path,
-        default=Path("src/CMD/COMMAND/comsw.asm"),
+        default=Path("src/CMD/COMMAND/COMSW.ASM"),
         help="COMMAND build switches containing its message-workspace bound",
     )
     parser.add_argument("--check", action="store_true")
