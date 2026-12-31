@@ -100,8 +100,11 @@ ASSUME	DS:NOTHING
 	JZ	FREE
 	CMP	AH,BYTE PTR [DELALL]	; Free entry?
 	JZ	FREE
-	CMP	BYTE PTR [BX+11],0Fh	; VFAT name slots are not volume labels
-	JE	SkipNameSlot
+	CMP	BYTE PTR [BX+11],0Fh	; VFAT name slot?
+	JNE	NotNameSlot
+	CMP	BYTE PTR [DELALL],0	; It is not a volume label, but goes
+	JNE	SkipNameSlot		;  when everything is deleted
+NotNameSlot:
 	TEST	BYTE PTR [BX+11],attr_volume_id
 					; Volume ID file?
 	JZ	CHKFNAM 		; NO
