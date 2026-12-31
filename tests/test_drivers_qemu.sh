@@ -246,13 +246,13 @@ else
     fail "Code page set (batch hung or crashed)"
 fi
 
-if sed -n '/---CHCP-SET---/,/CHCP_SET_DONE/p' "$SERIAL_LOG" | grep -qi "prepare.*completed\|prepared"; then
+if grep -qi "prepare.*completed\|prepared" <<<"$(sed -n '/---CHCP-SET---/,/CHCP_SET_DONE/p' "$SERIAL_LOG")"; then
     ok "MODE CON CP PREPARE=((850) EGA.CPI) succeeded"
 else
     fail "MODE CON CP PREPARE (expected 'prepared' or 'completed')"
 fi
 
-if sed -n '/---CHCP-SET---/,/CHCP_SET_DONE/p' "$SERIAL_LOG" | grep -qi "select.*completed\|selected"; then
+if grep -qi "select.*completed\|selected" <<<"$(sed -n '/---CHCP-SET---/,/CHCP_SET_DONE/p' "$SERIAL_LOG")"; then
     ok "MODE CON CP SELECT=850 succeeded"
 else
     fail "MODE CON CP SELECT=850 (expected 'selected' or 'completed')"
@@ -264,7 +264,7 @@ else
     fail "CHCP verify (batch hung or crashed)"
 fi
 
-if sed -n '/---CHCP-VERIFY---/,/CHCP_VERIFY_DONE/p' "$SERIAL_LOG" | grep -qi "Active code page.*850"; then
+if grep -qi "Active code page.*850" <<<"$(sed -n '/---CHCP-VERIFY---/,/CHCP_VERIFY_DONE/p' "$SERIAL_LOG")"; then
     ok "CHCP 850 (active code page is 850 after switch)"
 else
     fail "CHCP 850 (expected 'Active code page: 850' after switch)"

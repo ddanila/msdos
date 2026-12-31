@@ -204,10 +204,10 @@ else
 fi
 
 rename_section=$(sed -n '/---COMMAND-RENAME-CONFLICT---/,/---COMMAND-RENAME-CONFLICT-END---/p' "$SERIAL_LOG")
-if echo "$rename_section" | grep -q '^RENAME_SOURCE_PRESERVED' \
-    && echo "$rename_section" | grep -q '^RENAME_DEST_PRESERVED' \
-    && echo "$rename_section" | grep -q '^RENAME_SOURCE_PAYLOAD' \
-    && echo "$rename_section" | grep -q '^RENAME_DEST_PAYLOAD'; then
+if grep -q '^RENAME_SOURCE_PRESERVED' <<<"$rename_section" \
+    && grep -q '^RENAME_DEST_PRESERVED' <<<"$rename_section" \
+    && grep -q '^RENAME_SOURCE_PAYLOAD' <<<"$rename_section" \
+    && grep -q '^RENAME_DEST_PAYLOAD' <<<"$rename_section"; then
     ok "RENAME existing target preserves both names and exact payloads"
 else
     fail "RENAME existing target did not preserve both DOS files"
@@ -229,23 +229,23 @@ else
 fi
 
 date_time_section=$(sed -n '/---COMMAND-DATE-TIME---/,/---COMMAND-DATE-TIME-END---/p' "$SERIAL_LOG")
-if echo "$date_time_section" | grep -q 'Current date is.*01-02-1990'; then
+if grep -q 'Current date is.*01-02-1990' <<<"$date_time_section"; then
     ok "DATE sets and reports the exact requested calendar date"
 else
     fail "DATE did not report 01-02-1990 after setting it"
 fi
-if echo "$date_time_section" | grep -Eq 'Current time is.*12:34:56\.[0-9][0-9]p'; then
+if grep -Eq 'Current time is.*12:34:56\.[0-9][0-9]p' <<<"$date_time_section"; then
     ok "TIME sets and reports hours, minutes, seconds, and ticking hundredths"
 else
     fail "TIME did not report the requested 12:34:56.78 state"
 fi
-if echo "$date_time_section" | grep -qi 'Invalid date' \
+if grep -qi 'Invalid date' <<<"$date_time_section" \
     && grep -q '^COMMAND_INVALID_DATE_RETURNED' "$SERIAL_LOG"; then
     ok "DATE rejects an impossible calendar date and returns after empty input"
 else
     fail "DATE did not reject 02-30-1990 deterministically"
 fi
-if echo "$date_time_section" | grep -qi 'Invalid time' \
+if grep -qi 'Invalid time' <<<"$date_time_section" \
     && grep -q '^COMMAND_INVALID_TIME_RETURNED' "$SERIAL_LOG"; then
     ok "TIME rejects an out-of-range hour and returns after empty input"
 else
@@ -263,8 +263,8 @@ else
 fi
 
 redirection_output=$(mtype -i "$BOOT_IMG" ::REOUT.TXT 2>/dev/null | tr -d '\r')
-if echo "$redirection_output" | grep -q '^COMMAND_ENV_SIZE=' \
-    && echo "$redirection_output" | grep -q '^REDIRECT_APPEND$'; then
+if grep -q '^COMMAND_ENV_SIZE=' <<<"$redirection_output" \
+    && grep -q '^REDIRECT_APPEND$' <<<"$redirection_output"; then
     ok "output redirection survives external EXEC/reload and append"
 else
     fail "output redirection did not survive external EXEC/reload and append"

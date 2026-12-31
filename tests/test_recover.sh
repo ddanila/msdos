@@ -92,8 +92,7 @@ else
     fail "RECOVER A:TESTFILE.TXT (batch hung or crashed)"
 fi
 
-if sed -n '/---RECOVER-DRIVE---/,/RECOVER_DRIVE_DONE/p' "$SERIAL_LOG" \
-    | grep -Eqi '[12] file\(s\) recovered' \
+if grep -Eqi '[12] file\(s\) recovered' <<<"$(sed -n '/---RECOVER-DRIVE---/,/RECOVER_DRIVE_DONE/p' "$SERIAL_LOG")" \
     && grep -q 'RECOVER_DRIVE_DONE' "$SERIAL_LOG"; then
     ok "RECOVER B: rebuilt the private drive directory"
 else

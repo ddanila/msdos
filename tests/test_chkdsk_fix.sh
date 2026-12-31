@@ -211,7 +211,7 @@ else
 fi
 
 if grep -q "CHKDSK_CLEAN_DONE" "$SERIAL_LOG" && \
-   ! sed -n '/---CHKDSK-CLEAN---/,/CHKDSK_CLEAN_DONE/p' "$SERIAL_LOG" | grep -qi "lost.*allocation unit\|Errors found"; then
+   ! grep -qi "lost.*allocation unit\|Errors found" <<<"$(sed -n '/---CHKDSK-CLEAN---/,/CHKDSK_CLEAN_DONE/p' "$SERIAL_LOG")"; then
     ok "CHKDSK B: (post-fix) reports clean disk — no errors"
 else
     fail "CHKDSK B: (post-fix) still reports errors after fix"

@@ -124,8 +124,8 @@ fi
 
 # DOS-high keeps the hash and normal cache slots in the HMA. Only the
 # maximum-sector legacy-driver transfer area remains conventional.
-buffers_conventional=$(tr -d '\r' < "$LOG" \
-    | awk '$1 == "MSDOS" && $3 == "Config" && $4 == "B" { print $2; exit }')
+buffers_conventional=$(awk '{ gsub(/\r/, "") }
+    $1 == "MSDOS" && $3 == "Config" && $4 == "B" { print $2; exit }' "$LOG")
 if [[ "$buffers_conventional" != 512 ]]; then
     echo 'FAIL: DOS-high BUFFERS footprint is not the 512-byte transfer area' >&2
     echo "  BUFFERS=${buffers_conventional:-unparsed}" >&2

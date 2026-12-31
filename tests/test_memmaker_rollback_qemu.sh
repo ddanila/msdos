@@ -63,12 +63,12 @@ for point in CONFIG AUTOEXEC SYSTEM STATUS; do
     backup_autoexec=$(mcopy -i "$image" ::AUTOEXEC.MM - 2>/dev/null | tr -d '\r')
     [[ "$current_config" == "$backup_config" ]]
     [[ "$current_autoexec" == "$backup_autoexec" ]]
-    ! mdir -b -i "$image" :: 2>/dev/null | grep -Eq 'MEMMAKER\.STS|CONFIG\.MMT|AUTOEXEC\.MMT'
+    ! grep -Eq 'MEMMAKER\.STS|CONFIG\.MMT|AUTOEXEC\.MMT' <<<"$(mdir -b -i "$image" :: 2>/dev/null)"
     if [[ "$point" != CONFIG && "$point" != AUTOEXEC ]]; then
         current_system=$(mcopy -i "$image" ::W/SYSTEM.INI - 2>/dev/null | tr -d '\r')
         backup_system=$(mcopy -i "$image" ::W/SYSTEM.UMB - 2>/dev/null | tr -d '\r')
         [[ "$current_system" == "$backup_system" ]]
-        ! mdir -b -i "$image" ::W 2>/dev/null | grep -q 'SYSTEM.MMT'
+        ! grep -q 'SYSTEM.MMT' <<<"$(mdir -b -i "$image" ::W 2>/dev/null)"
     fi
 done
 

@@ -55,7 +55,7 @@ kill "$REMOTE_PID" 2>/dev/null || true
 wait "$REMOTE_PID" 2>/dev/null || true
 trap - EXIT
 
-mcopy -i "$SERVER_IMAGE" ::RCOPY.TAG - 2>/dev/null | grep -Fq PASS
+grep -Fq PASS <<<"$(mcopy -i "$SERVER_IMAGE" ::RCOPY.TAG - 2>/dev/null)"
 mcopy -i "$REMOTE_IMAGE" ::INTERLNK.EXE "$OUT/rcopy-interlnk.exe"
 mcopy -i "$REMOTE_IMAGE" ::INTERSVR.EXE "$OUT/rcopy-intersvr.exe"
 cmp "$ROOT/src/CMD/INTERLNK/INTERLNK.EXE" "$OUT/rcopy-interlnk.exe"

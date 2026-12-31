@@ -140,11 +140,11 @@ grep -Fq 'printer request unit 1 byte 46' "$OUT/interlnk-proxy.log"
 grep -Fq 'printer request unit 1 byte 49' "$OUT/interlnk-proxy.log"
 grep -Fq 'printer request unit 2 byte 47' "$OUT/interlnk-proxy.log"
 ! grep -Fq 'printer request unit 0 byte 4a' "$OUT/interlnk-proxy.log"
-! mdir -b -i "$CLIENT_IMAGE" :: 2>/dev/null | grep -Fq 'RECONERR.TAG'
-mcopy -i "$SERVER_IMAGE" ::WRITTEN.BIN - 2>/dev/null | od -An -tx1 | tr -d ' \n' | grep -qx '001122334455aaff'
-mcopy -i "$SERVER_IMAGE_TWO" ::WRITTN2.BIN - 2>/dev/null | od -An -tx1 | tr -d ' \n' | grep -qx 'fedcba9876543210'
-od -An -tx1 "$PRINTER1_OUT" | tr -d ' \n' | grep -qx '50444548'
-od -An -tx1 "$PRINTER2_OUT" | tr -d ' \n' | grep -qx '514649'
+! grep -Fq 'RECONERR.TAG' <<<"$(mdir -b -i "$CLIENT_IMAGE" :: 2>/dev/null)"
+grep -qx '001122334455aaff' <<<"$(mcopy -i "$SERVER_IMAGE" ::WRITTEN.BIN - 2>/dev/null | od -An -tx1 | tr -d ' \n')"
+grep -qx 'fedcba9876543210' <<<"$(mcopy -i "$SERVER_IMAGE_TWO" ::WRITTN2.BIN - 2>/dev/null | od -An -tx1 | tr -d ' \n')"
+grep -qx '50444548' <<<"$(od -An -tx1 "$PRINTER1_OUT" | tr -d ' \n')"
+grep -qx '514649' <<<"$(od -An -tx1 "$PRINTER2_OUT" | tr -d ' \n')"
 echo '  PASS: Interlnk redirects disks and printers while reconnecting through sustained serial faults'
 
 # Without /AUTO, a missing server leaves an offline resident driver and must
@@ -274,11 +274,11 @@ timeout 15 qemu-system-i386 \
     -boot a -serial null -serial null -no-reboot \
     -device isa-debug-exit,iobase=0xf4,iosize=0x04 \
     >/dev/null 2>&1 || true
-mcopy -i "$SHUTDOWN_IMAGE" ::ALTF4.TAG - 2>/dev/null | grep -Fq PASS
-mcopy -i "$SHUTDOWN_IMAGE" ::ISCAN.TAG - 2>/dev/null | grep -Fq SCANPASS
-mcopy -i "$SHUTDOWN_IMAGE" ::ISCAN.TXT - 2>/dev/null | grep -Fq 'Port-LPT1'
+grep -Fq PASS <<<"$(mcopy -i "$SHUTDOWN_IMAGE" ::ALTF4.TAG - 2>/dev/null)"
+grep -Fq SCANPASS <<<"$(mcopy -i "$SHUTDOWN_IMAGE" ::ISCAN.TAG - 2>/dev/null)"
+grep -Fq 'Port-LPT1' <<<"$(mcopy -i "$SHUTDOWN_IMAGE" ::ISCAN.TXT - 2>/dev/null)"
 for marker in 'Port-LPT@' 'F1 displays status; Alt+F4 exits.' 'Interlnk server status' \
     'Connection: waiting' 'Discovery requests: 0' 'Protocol/I/O errors: 0'; do
-    mcopy -i "$SHUTDOWN_IMAGE" ::ISTATUS.TXT - 2>/dev/null | grep -Fq "$marker"
+    grep -Fq "$marker" <<<"$(mcopy -i "$SHUTDOWN_IMAGE" ::ISTATUS.TXT - 2>/dev/null)"
 done
 echo '  PASS: Interserver bare-port scanning, explicit address, F1 status, and Alt+F4 shutdown'

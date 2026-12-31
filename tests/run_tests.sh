@@ -14,6 +14,20 @@ ok()   { echo "  PASS: $1"; PASS=$((PASS+1)); }
 fail() { echo "  FAIL: $1"; FAIL=$((FAIL+1)); }
 skip() { echo "  SKIP: $1"; SKIP=$((SKIP+1)); }
 
+# The tests create and delete fixed file names below src. The system releases
+# this lock when the run ends, even if it is killed.
+mkdir -p "$REPO_ROOT/out"
+exec 9>"$REPO_ROOT/out/run-tests.lock" || exit 1
+python3 - <<'PY' || exit 1
+import fcntl
+import sys
+
+try:
+    fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except BlockingIOError:
+    sys.exit("ERROR: run_tests.sh is already running in this checkout")
+PY
+
 echo "=== Section 1: output files exist ==="
 
 ARTIFACTS=(
@@ -140,7 +154,7 @@ check_help() {
             return
         fi
     }
-    if echo "$output" | grep -q "$expected"; then
+    if grep -q "$expected" <<<"$output"; then
         ok "$name /?"
     else
         fail "$name /?  (expected '$expected' in output, got: $(echo "$output" | head -3))"
@@ -215,7 +229,7 @@ check_builtin_help() {
     local expected="$2"
     local bin_str
     bin_str=$(strings "$SRC/CMD/COMMAND/COMMAND.COM")
-    if echo "$bin_str" | grep -q "$expected"; then
+    if grep -q "$expected" <<<"$bin_str"; then
         ok "$name /? (static)"
     else
         fail "$name /?  (expected '$expected' in COMMAND.COM binary)"
@@ -269,126 +283,126 @@ run_dos_all_output() {
 }
 
 output=$(run_dos CMD/MEM/MEM.EXE) || true
-if echo "$output" | grep -q "bytes total memory"; then
+if grep -q "bytes total memory" <<<"$output"; then
     ok "MEM (basic memory report)"
 else
     fail "MEM (expected 'bytes total memory' in output)"
 fi
 
 output=$(run_dos CMD/FIND/FIND.EXE '"echo"' 'C:\SETENV.BAT') || true
-if echo "$output" | grep -q "SETENV.BAT"; then
+if grep -q "SETENV.BAT" <<<"$output"; then
     ok "FIND (search file for string)"
 else
     fail "FIND (expected 'SETENV.BAT' header in output)"
 fi
 
 output=$(run_dos CMD/FIND/FIND.EXE /V '"echo"' 'C:\SETENV.BAT') || true
-if echo "$output" | grep -q "SETENV.BAT" && echo "$output" | grep -q "COUNTRY"; then
+if grep -q "SETENV.BAT" <<<"$output" && grep -q "COUNTRY" <<<"$output"; then
     ok "FIND /V (inverted match)"
 else
     fail "FIND /V (expected non-matching lines like 'COUNTRY')"
 fi
 
 output=$(run_dos CMD/FIND/FIND.EXE /N '"echo"' 'C:\SETENV.BAT') || true
-if echo "$output" | grep -q "\[.*\]"; then
+if grep -q "\[.*\]" <<<"$output"; then
     ok "FIND /N (line numbers)"
 else
     fail "FIND /N (expected [N] line number prefix)"
 fi
 
 output=$(run_dos CMD/FIND/FIND.EXE /C '"set"' 'C:\SETENV.BAT') || true
-if echo "$output" | grep -q "SETENV.BAT"; then
+if grep -q "SETENV.BAT" <<<"$output"; then
     ok "FIND /C (count matches)"
 else
     fail "FIND /C (expected 'SETENV.BAT' header with count)"
 fi
 
 output=$(run_dos CMD/FIND/FIND.EXE /I '"ECHO"' 'C:\SETENV.BAT') || true
-if echo "$output" | grep -qi '^echo'; then
+if grep -qi '^echo' <<<"$output"; then
     ok "FIND /I (case-insensitive match)"
 else
     fail "FIND /I (expected uppercase search to match lowercase text)"
 fi
 
 output=$(run_dos CMD/FIND/FIND.EXE '"ECHO"' 'C:\SETENV.BAT') || true
-if ! echo "$output" | grep -qi '^echo'; then
+if ! grep -qi '^echo' <<<"$output"; then
     ok "FIND default matching remains case-sensitive"
 else
     fail "FIND default matching unexpectedly ignored case"
 fi
 
 output=$(run_dos CMD/FIND/FIND.EXE /I '"`"' 'C:\SETENV.BAT') || true
-if ! echo "$output" | grep -q '^@echo'; then
+if ! grep -q '^@echo' <<<"$output"; then
     ok "FIND /I folds letters only"
 else
     fail "FIND /I incorrectly treated @ and backtick as a case pair"
 fi
 
 output=$(run_dos CMD/FIND/FIND.EXE '"echo"' 'C:\SETENV.BAT' 'C:\CPY.BAT') || true
-if echo "$output" | grep -q "SETENV.BAT" && echo "$output" | grep -q "CPY.BAT"; then
+if grep -q "SETENV.BAT" <<<"$output" && grep -q "CPY.BAT" <<<"$output"; then
     ok "FIND (multiple files)"
 else
     fail "FIND (expected headers for both SETENV.BAT and CPY.BAT)"
 fi
 
 output=$(run_dos CMD/FIND/FIND.EXE '"ZZZNONEXISTENT"' 'C:\SETENV.BAT') || true
-if echo "$output" | grep -q "SETENV.BAT" && ! echo "$output" | grep -q "ZZZNONEXISTENT"; then
+if grep -q "SETENV.BAT" <<<"$output" && ! grep -q "ZZZNONEXISTENT" <<<"$output"; then
     ok "FIND (no matches)"
 else
     fail "FIND (expected header only, no matching lines)"
 fi
 
 output=$(run_dos CMD/FIND/FIND.EXE /V /C '"echo"' 'C:\SETENV.BAT') || true
-if echo "$output" | grep -qE "SETENV\.BAT:.*[0-9]"; then
+if grep -qE "SETENV\.BAT:.*[0-9]" <<<"$output"; then
     ok "FIND /V /C (count non-matching)"
 else
     fail "FIND /V /C (expected 'SETENV.BAT: N' count)"
 fi
 
 output=$(run_dos CMD/FIND/FIND.EXE /V /N '"echo"' 'C:\SETENV.BAT') || true
-if echo "$output" | grep -qE '\[[0-9]+\].*set COUNTRY'; then
+if grep -qE '\[[0-9]+\].*set COUNTRY' <<<"$output"; then
     ok "FIND /V /N (numbered inverted matches)"
 else
     fail "FIND /V /N (expected numbered non-matching lines)"
 fi
 
 output=$(run_dos CMD/FIND/FIND.EXE /C /N '"echo"' 'C:\SETENV.BAT') || true
-if echo "$output" | grep -qE 'SETENV\.BAT:.*[0-9]' && ! echo "$output" | grep -q '\[[0-9]\+\]'; then
+if grep -qE 'SETENV\.BAT:.*[0-9]' <<<"$output" && ! grep -q '\[[0-9]\+\]' <<<"$output"; then
     ok "FIND /C /N (count mode takes precedence over numbering)"
 else
     fail "FIND /C /N (expected an unnumbered count)"
 fi
 
 output=$(run_dos CMD/FIND/FIND.EXE /V /C /N '"echo"' 'C:\SETENV.BAT') || true
-if echo "$output" | grep -qE 'SETENV\.BAT:.*[0-9]' && ! echo "$output" | grep -q '\[[0-9]\+\]'; then
+if grep -qE 'SETENV\.BAT:.*[0-9]' <<<"$output" && ! grep -q '\[[0-9]\+\]' <<<"$output"; then
     ok "FIND /V /C /N (inverted count takes precedence over numbering)"
 else
     fail "FIND /V /C /N (expected an unnumbered inverted count)"
 fi
 
 output=$(run_dos CMD/FIND/FIND.EXE /V /V '"echo"' 'C:\SETENV.BAT'); find_duplicate_rc=$?
-if [[ "$find_duplicate_rc" -eq 0 ]] && echo "$output" | grep -q "COUNTRY"; then
+if [[ "$find_duplicate_rc" -eq 0 ]] && grep -q "COUNTRY" <<<"$output"; then
     ok "FIND duplicate switch (accepted idempotently)"
 else
     fail "FIND duplicate switch (expected idempotent success, got rc=$find_duplicate_rc)"
 fi
 
 output=$(run_dos_all_output CMD/FIND/FIND.EXE /Z '"echo"' 'C:\SETENV.BAT'); find_unknown_rc=$?
-if [[ "$find_unknown_rc" -eq 2 ]] && echo "$output" | grep -q "Parse Error 3"; then
+if [[ "$find_unknown_rc" -eq 2 ]] && grep -q "Parse Error 3" <<<"$output"; then
     ok "FIND unknown switch (rejected with parser diagnostic and errorlevel 2)"
 else
     fail "FIND unknown switch (expected Parse Error 3/errorlevel 2, got rc=$find_unknown_rc)"
 fi
 
 output=$(run_dos_all_output CMD/FIND/FIND.EXE 'C:\SETENV.BAT'); find_missing_string_rc=$?
-if [[ "$find_missing_string_rc" -eq 2 ]] && echo "$output" | grep -q "Parse Error 9"; then
+if [[ "$find_missing_string_rc" -eq 2 ]] && grep -q "Parse Error 9" <<<"$output"; then
     ok "FIND missing quoted search string (rejected with errorlevel 2)"
 else
     fail "FIND missing quoted search string (expected Parse Error 9/errorlevel 2, got rc=$find_missing_string_rc)"
 fi
 
 output=$(run_dos_all_output CMD/FIND/FIND.EXE '"echo"' '"set"' 'C:\SETENV.BAT'); find_extra_string_rc=$?
-if [[ "$find_extra_string_rc" -eq 2 ]] && echo "$output" | grep -q "Parse Error 9"; then
+if [[ "$find_extra_string_rc" -eq 2 ]] && grep -q "Parse Error 9" <<<"$output"; then
     ok "FIND second quoted search string (rejected with errorlevel 2)"
 else
     fail "FIND second quoted search string (expected Parse Error 9/errorlevel 2, got rc=$find_extra_string_rc)"
@@ -402,42 +416,42 @@ else
 fi
 
 output=$(run_dos CMD/FC/FC.EXE 'C:\SETENV.BAT' 'C:\SETENV.BAT') || true
-if echo "$output" | grep -q "no differences"; then
+if grep -q "no differences" <<<"$output"; then
     ok "FC (identical files)"
 else
     fail "FC (expected 'no differences' for identical files)"
 fi
 
 output=$(run_dos CMD/FC/FC.EXE 'C:\SETENV.BAT' 'C:\CPY.BAT') || true
-if echo "$output" | grep -q "SETENV.BAT"; then
+if grep -q "SETENV.BAT" <<<"$output"; then
     ok "FC (different files)"
 else
     fail "FC (expected diff output with filename header)"
 fi
 
 output=$(run_dos CMD/FC/FC.EXE /N 'C:\SETENV.BAT' 'C:\CPY.BAT') || true
-if echo "$output" | grep -q "1:"; then
+if grep -q "1:" <<<"$output"; then
     ok "FC /N (line numbers)"
 else
     fail "FC /N (expected numbered lines like '1:')"
 fi
 
 output=$(run_dos CMD/FC/FC.EXE /B 'C:\SETENV.BAT' 'C:\CPY.BAT') || true
-if echo "$output" | grep -q "00000000:" && echo "$output" | grep -q "longer than"; then
+if grep -q "00000000:" <<<"$output" && grep -q "longer than" <<<"$output"; then
     ok "FC /B (binary diff)"
 else
     fail "FC /B (expected hex offsets and 'longer than')"
 fi
 
 output=$(run_dos CMD/FC/FC.EXE /B 'C:\SETENV.BAT' 'C:\SETENV.BAT') || true
-if echo "$output" | grep -q "no differences"; then
+if grep -q "no differences" <<<"$output"; then
     ok "FC /B (identical, binary)"
 else
     fail "FC /B (expected 'no differences' for identical files)"
 fi
 
 output=$(run_dos CMD/FC/FC.EXE 'C:\CMD\TREE\TREE.COM' 'C:\CMD\TREE\TREE.COM') || true
-if echo "$output" | grep -q "no differences"; then
+if grep -q "no differences" <<<"$output"; then
     ok "FC automatic binary mode (.COM extension)"
 else
     fail "FC automatic binary mode (expected identical .COM files)"
@@ -445,7 +459,7 @@ fi
 
 for line_option in /L /N /2; do
     output=$(run_dos_all_output CMD/FC/FC.EXE /B "$line_option" 'C:\SETENV.BAT' 'C:\SETENV.BAT'); fc_incompatible_rc=$?
-    if [[ "$fc_incompatible_rc" -eq 1 ]] && echo "$output" | grep -q "Incompatible switches"; then
+    if [[ "$fc_incompatible_rc" -eq 1 ]] && grep -q "Incompatible switches" <<<"$output"; then
         ok "FC /B $line_option (incompatible line mode rejected)"
     else
         fail "FC /B $line_option (expected Incompatible switches/errorlevel 1, got rc=$fc_incompatible_rc)"
@@ -453,35 +467,35 @@ for line_option in /L /N /2; do
 done
 
 output=$(run_dos_all_output CMD/FC/FC.EXE /Z 'C:\SETENV.BAT' 'C:\SETENV.BAT'); fc_unknown_rc=$?
-if [[ "$fc_unknown_rc" -eq 1 ]] && echo "$output" | grep -qi "usage: fc"; then
+if [[ "$fc_unknown_rc" -eq 1 ]] && grep -qi "usage: fc" <<<"$output"; then
     ok "FC unknown switch (usage and errorlevel 1)"
 else
     fail "FC unknown switch (expected usage/errorlevel 1, got rc=$fc_unknown_rc)"
 fi
 
 output=$(run_dos_all_output CMD/FC/FC.EXE 'C:\SETENV.BAT' 'C:\SETENV.BAT' 'C:\CPY.BAT'); fc_extra_file_rc=$?
-if [[ "$fc_extra_file_rc" -eq 1 ]] && echo "$output" | grep -qi "usage: fc"; then
+if [[ "$fc_extra_file_rc" -eq 1 ]] && grep -qi "usage: fc" <<<"$output"; then
     ok "FC extra filename (usage and errorlevel 1)"
 else
     fail "FC extra filename (expected usage/errorlevel 1, got rc=$fc_extra_file_rc)"
 fi
 
 output=$(run_dos CMD/FC/FC.EXE /C 'C:\SETENV.BAT' 'C:\SETENV.BAT') || true
-if echo "$output" | grep -q "no differences"; then
+if grep -q "no differences" <<<"$output"; then
     ok "FC /C (case-insensitive)"
 else
     fail "FC /C (expected 'no differences')"
 fi
 
 output=$(run_dos CMD/FC/FC.EXE /W 'C:\SETENV.BAT' 'C:\SETENV.BAT') || true
-if echo "$output" | grep -q "no differences"; then
+if grep -q "no differences" <<<"$output"; then
     ok "FC /W (compress whitespace)"
 else
     fail "FC /W (expected 'no differences')"
 fi
 
 output=$(run_dos CMD/FC/FC.EXE /L 'C:\SETENV.BAT' 'C:\CPY.BAT') || true
-if echo "$output" | grep -q "SETENV.BAT"; then
+if grep -q "SETENV.BAT" <<<"$output"; then
     ok "FC /L (explicit ASCII)"
 else
     fail "FC /L (expected diff output with filename header)"
@@ -490,13 +504,13 @@ fi
 printf "hello\tworld\r\n" > "$SRC/FCTAB1.TXT"
 printf "hello   world\r\n" > "$SRC/FCTAB2.TXT"
 output=$(run_dos CMD/FC/FC.EXE /T 'C:\FCTAB1.TXT' 'C:\FCTAB2.TXT') || true
-if echo "$output" | grep -q "FCTAB1.TXT"; then
+if grep -q "FCTAB1.TXT" <<<"$output"; then
     ok "FC /T (tabs preserved, files differ)"
 else
     fail "FC /T (expected diff output when tabs not expanded)"
 fi
 output=$(run_dos CMD/FC/FC.EXE 'C:\FCTAB1.TXT' 'C:\FCTAB2.TXT') || true
-if echo "$output" | grep -q "no differences"; then
+if grep -q "no differences" <<<"$output"; then
     ok "FC /T control (tabs expanded, files match)"
 else
     fail "FC /T control (expected 'no differences' without /T)"
@@ -517,49 +531,49 @@ fi
 rm -f "$SRC/FCSYN1.TXT" "$SRC/FCSYN2.TXT"
 
 output=$(run_dos CMD/TREE/TREE.COM /A) || true
-if echo "$output" | grep -q "Directory PATH listing"; then
+if grep -q "Directory PATH listing" <<<"$output"; then
     ok "TREE (directory listing)"
 else
     fail "TREE (expected 'Directory PATH listing')"
 fi
 
 output=$(run_dos CMD/TREE/TREE.COM /F /A) || true
-if echo "$output" | tr -d '\r' | grep -q "Directory PATH listing"; then
+if grep -q "Directory PATH listing" <<<"$output"; then
     ok "TREE /F (filenames mode runs)"
 else
     fail "TREE /F (expected 'Directory PATH listing')"
 fi
 
 output=$(run_dos CMD/TREE/TREE.COM 'C:\CMD\EDLIN' /A) || true
-if echo "$output" | grep -q "CMD.EDLIN"; then
+if grep -q "CMD.EDLIN" <<<"$output"; then
     ok "TREE (specific path)"
 else
     fail "TREE (expected 'CMD.EDLIN' in path listing)"
 fi
 
 output=$(run_dos CMD/TREE/TREE.COM 'C:\CMD' /A) || true
-if echo "$output" | grep -q '[+|\\-]'; then
+if grep -q '[+|\\-]' <<<"$output"; then
     ok "TREE /A (alternate ASCII graphic chars)"
 else
     fail "TREE /A (expected +, |, \\ or - in output)"
 fi
 
 output=$(run_dos_all_output CMD/TREE/TREE.COM /A /A); tree_duplicate_rc=$?
-if [[ "$tree_duplicate_rc" -eq 1 ]] && echo "$output" | grep -q "Parse Error 3"; then
+if [[ "$tree_duplicate_rc" -eq 1 ]] && grep -q "Parse Error 3" <<<"$output"; then
     ok "TREE duplicate switch (rejected with parser error and errorlevel 1)"
 else
     fail "TREE duplicate switch (expected Parse Error 3/errorlevel 1, got rc=$tree_duplicate_rc)"
 fi
 
 output=$(run_dos_all_output CMD/TREE/TREE.COM /Z); tree_unknown_rc=$?
-if [[ "$tree_unknown_rc" -eq 1 ]] && echo "$output" | grep -q "Parse Error 3"; then
+if [[ "$tree_unknown_rc" -eq 1 ]] && grep -q "Parse Error 3" <<<"$output"; then
     ok "TREE unknown switch (rejected with parser error and errorlevel 1)"
 else
     fail "TREE unknown switch (expected Parse Error 3/errorlevel 1, got rc=$tree_unknown_rc)"
 fi
 
 output=$(printf "banana\r\ncherry\r\napple\r\n" | run_dos CMD/SORT/SORT.EXE) || true
-if echo "$output" | grep -q "apple" && echo "$output" | grep -q "banana"; then
+if grep -q "apple" <<<"$output" && grep -q "banana" <<<"$output"; then
     ok "SORT (sort lines from stdin)"
 else
     fail "SORT (expected sorted output with 'apple' and 'banana')"
@@ -585,7 +599,7 @@ fi
 
 for column in 1 65535; do
     output=$(printf "b\r\na\r\n" | run_dos_all_output CMD/SORT/SORT.EXE "/+$column"); sort_column_rc=$?
-    if [[ "$sort_column_rc" -eq 0 ]] && echo "$output" | grep -q "a"; then
+    if [[ "$sort_column_rc" -eq 0 ]] && grep -q "a" <<<"$output"; then
         ok "SORT /+$column (accepted parser range endpoint)"
     else
         fail "SORT /+$column (expected success at parser range endpoint, got rc=$sort_column_rc)"
@@ -594,7 +608,7 @@ done
 
 for column in 0 65536; do
     output=$(printf "b\r\na\r\n" | run_dos_all_output CMD/SORT/SORT.EXE "/+$column"); sort_column_rc=$?
-    if [[ "$sort_column_rc" -eq 1 ]] && echo "$output" | grep -q "Parse Error 6"; then
+    if [[ "$sort_column_rc" -eq 1 ]] && grep -q "Parse Error 6" <<<"$output"; then
         ok "SORT /+$column (rejected outside parser range)"
     else
         fail "SORT /+$column (expected Parse Error 6/errorlevel 1, got rc=$sort_column_rc)"
@@ -602,7 +616,7 @@ for column in 0 65536; do
 done
 
 output=$(printf "b\r\na\r\n" | run_dos_all_output CMD/SORT/SORT.EXE /Z); sort_unknown_rc=$?
-if [[ "$sort_unknown_rc" -eq 1 ]] && echo "$output" | grep -q "Parse Error 3"; then
+if [[ "$sort_unknown_rc" -eq 1 ]] && grep -q "Parse Error 3" <<<"$output"; then
     ok "SORT unknown switch (rejected with errorlevel 1)"
 else
     fail "SORT unknown switch (expected Parse Error 3/errorlevel 1, got rc=$sort_unknown_rc)"
@@ -620,14 +634,14 @@ else
 fi
 
 output=$(timeout 5 "$BIN/dos-run" "$SRC/CMD/COMP/COMP.COM" SETENV.BAT SETENV.BAT </dev/null 2>/dev/null | head -20) || true
-if echo "$output" | grep -q "Files compare OK"; then
+if grep -q "Files compare OK" <<<"$output"; then
     ok "COMP (identical files)"
 else
     fail "COMP (expected 'Files compare OK')"
 fi
 
 output=$(timeout 5 "$BIN/dos-run" "$SRC/CMD/COMP/COMP.COM" SETENV.BAT CPY.BAT </dev/null 2>/dev/null | head -20) || true
-if echo "$output" | grep -q "different sizes"; then
+if grep -q "different sizes" <<<"$output"; then
     ok "COMP (different files)"
 else
     fail "COMP (expected 'different sizes')"
@@ -636,13 +650,13 @@ fi
 printf "Hello World\r\n" > "$SRC/COMP_A.TXT"
 printf "Hello Xorld\r\n" > "$SRC/COMP_B.TXT"
 output=$(timeout 5 "$BIN/dos-run" "$SRC/CMD/COMP/COMP.COM" COMP_A.TXT COMP_B.TXT </dev/null 2>/dev/null | head -20) || true
-if echo "$output" | grep -q "Compare error at OFFSET"; then
+if grep -q "Compare error at OFFSET" <<<"$output"; then
     ok "COMP (byte difference at offset)"
 else
     fail "COMP (expected 'Compare error at OFFSET')"
 fi
 
-if echo "$output" | grep -q "File 1 = 57" && echo "$output" | grep -q "File 2 = 58"; then
+if grep -q "File 1 = 57" <<<"$output" && grep -q "File 2 = 58" <<<"$output"; then
     ok "COMP (hex byte values)"
 else
     fail "COMP (expected hex values 57 vs 58 for W vs X)"
@@ -661,21 +675,21 @@ fi
 printf "ABCDEFGHIJKLMNOP" > "$SRC/COMP_A.TXT"
 printf "abcdefghijklmnop" > "$SRC/COMP_B.TXT"
 output=$(timeout 5 "$BIN/dos-run" "$SRC/CMD/COMP/COMP.COM" COMP_A.TXT COMP_B.TXT </dev/null 2>/dev/null | head -40) || true
-if echo "$output" | grep -q "10 Mismatches - ending compare"; then
+if grep -q "10 Mismatches - ending compare" <<<"$output"; then
     ok "COMP (10 mismatch limit)"
 else
     fail "COMP (expected '10 Mismatches - ending compare')"
 fi
 
 output=$(timeout 5 "$BIN/dos-run" "$SRC/CMD/COMP/COMP.COM" COMP_A.TXT NOEXIST.TXT </dev/null 2>&1 | head -10) || true
-if echo "$output" | grep -q "File not found"; then
+if grep -q "File not found" <<<"$output"; then
     ok "COMP (file not found)"
 else
     fail "COMP (expected 'File not found')"
 fi
 
 output=$(run_dos_all_output CMD/COMP/COMP.COM A B C); comp_excess_rc=$?
-if [[ "$comp_excess_rc" -eq 1 ]] && echo "$output" | grep -q "Parse Error 1"; then
+if [[ "$comp_excess_rc" -eq 1 ]] && grep -q "Parse Error 1" <<<"$output"; then
     ok "COMP (third filespec rejected with parser errorlevel 1)"
 else
     fail "COMP (expected third-filespec rejection and errorlevel 1)"
@@ -686,7 +700,7 @@ rm -f "$SRC/COMP_A.TXT" "$SRC/COMP_B.TXT"
 cp "$SRC/SETENV.BAT" "$SRC/ATTRTEST.BAT"
 attrib_payload_before=$(sha256sum "$SRC/ATTRTEST.BAT" | awk '{print $1}')
 output=$(run_dos CMD/ATTRIB/ATTRIB.EXE 'C:\ATTRTEST.BAT') || true
-if echo "$output" | grep -q "ATTRTEST.BAT"; then
+if grep -q "ATTRTEST.BAT" <<<"$output"; then
     ok "ATTRIB (show attributes)"
 else
     fail "ATTRIB (expected filename in output)"
@@ -694,14 +708,14 @@ fi
 
 run_dos CMD/ATTRIB/ATTRIB.EXE '+R' 'C:\ATTRTEST.BAT' > /dev/null 2>&1 || true
 output=$(run_dos CMD/ATTRIB/ATTRIB.EXE 'C:\ATTRTEST.BAT') || true
-if echo "$output" | grep -q "R"; then
+if grep -q "R" <<<"$output"; then
     ok "ATTRIB +R (set read-only)"
 else
     fail "ATTRIB +R (expected 'R' in attribute display)"
 fi
 run_dos CMD/ATTRIB/ATTRIB.EXE '-R' 'C:\ATTRTEST.BAT' > /dev/null 2>&1 || true
 output=$(run_dos CMD/ATTRIB/ATTRIB.EXE 'C:\ATTRTEST.BAT') || true
-if ! echo "$output" | grep -q " R "; then
+if ! grep -q " R " <<<"$output"; then
     ok "ATTRIB -R (clear read-only)"
 else
     fail "ATTRIB -R (R flag still present after -R)"
@@ -709,7 +723,7 @@ fi
 
 run_dos CMD/ATTRIB/ATTRIB.EXE '+R' '+A' 'C:\ATTRTEST.BAT' > /dev/null 2>&1 || true
 output=$(run_dos CMD/ATTRIB/ATTRIB.EXE 'C:\ATTRTEST.BAT') || true
-if echo "$output" | grep -q "A" && echo "$output" | grep -q "R"; then
+if grep -q "A" <<<"$output" && grep -q "R" <<<"$output"; then
     ok "ATTRIB +R +A (combined flags)"
 else
     fail "ATTRIB +R +A (expected both A and R in display)"
@@ -718,14 +732,14 @@ run_dos CMD/ATTRIB/ATTRIB.EXE '-R' 'C:\ATTRTEST.BAT' > /dev/null 2>&1 || true
 
 run_dos CMD/ATTRIB/ATTRIB.EXE '-A' 'C:\ATTRTEST.BAT' > /dev/null 2>&1 || true
 output=$(run_dos CMD/ATTRIB/ATTRIB.EXE 'C:\ATTRTEST.BAT') || true
-if ! echo "$output" | grep -q " A "; then
+if ! grep -q " A " <<<"$output"; then
     ok "ATTRIB -A (clear archive)"
 else
     fail "ATTRIB -A (A flag still present after -A)"
 fi
 run_dos CMD/ATTRIB/ATTRIB.EXE '+A' 'C:\ATTRTEST.BAT' > /dev/null 2>&1 || true
 output=$(run_dos CMD/ATTRIB/ATTRIB.EXE 'C:\ATTRTEST.BAT') || true
-if echo "$output" | grep -q "A"; then
+if grep -q "A" <<<"$output"; then
     ok "ATTRIB +A (set archive)"
 else
     fail "ATTRIB +A (expected 'A' in attribute display)"
@@ -733,7 +747,7 @@ fi
 
 run_dos CMD/ATTRIB/ATTRIB.EXE '+H' '+S' 'C:\ATTRTEST.BAT' > /dev/null 2>&1 || true
 output=$(run_dos CMD/ATTRIB/ATTRIB.EXE 'C:\ATTRTEST.BAT') || true
-if echo "$output" | grep -qE 'A[[:space:]]+SH[[:space:]]+C:\\ATTRTEST.BAT'; then
+if grep -qE 'A[[:space:]]+SH[[:space:]]+C:\\ATTRTEST.BAT' <<<"$output"; then
     ok "ATTRIB +H +S (set hidden and system attributes)"
 else
     fail "ATTRIB +H +S (expected H and S in attribute display)"
@@ -741,7 +755,7 @@ fi
 
 run_dos CMD/ATTRIB/ATTRIB.EXE '-H' '-S' 'C:\ATTRTEST.BAT' > /dev/null 2>&1 || true
 output=$(run_dos CMD/ATTRIB/ATTRIB.EXE 'C:\ATTRTEST.BAT') || true
-if ! echo "$output" | grep -qE '[[:space:]]SH[[:space:]]|[[:space:]]H[[:space:]]'; then
+if ! grep -qE '[[:space:]]SH[[:space:]]|[[:space:]]H[[:space:]]' <<<"$output"; then
     ok "ATTRIB -H -S (clear hidden and system attributes)"
 else
     fail "ATTRIB -H -S (H or S flag still present)"
@@ -749,14 +763,14 @@ fi
 
 output=$(timeout 30 "$BIN/dos-run" "$SRC/CMD/ATTRIB/ATTRIB.EXE" \
     'C:\ATTR-MISSING.BAT' 2>&1); attrib_missing_rc=$?; true
-if [[ $attrib_missing_rc -ne 0 ]] && echo "$output" | grep -qi "Extended Error 2"; then
+if [[ $attrib_missing_rc -ne 0 ]] && grep -qi "Extended Error 2" <<<"$output"; then
     ok "ATTRIB (missing file error)"
 else
     fail "ATTRIB (expected Extended Error 2 and nonzero exit)"
 fi
 output=$(timeout 30 "$BIN/dos-run" "$SRC/CMD/ATTRIB/ATTRIB.EXE" \
     '/Z' 'C:\ATTRTEST.BAT' 2>&1); attrib_switch_rc=$?; true
-if [[ $attrib_switch_rc -ne 0 ]] && echo "$output" | grep -qi "Parse Error 3"; then
+if [[ $attrib_switch_rc -ne 0 ]] && grep -qi "Parse Error 3" <<<"$output"; then
     ok "ATTRIB (invalid switch error)"
 else
     fail "ATTRIB (expected Parse Error 3 and nonzero exit)"
@@ -775,7 +789,7 @@ printf 'root\r\n' > "$SRC/ATTRDIR/ROOT.TXT"
 printf 'nested\r\n' > "$SRC/ATTRDIR/SUB/NEST.TXT"
 output=$(run_dos CMD/ATTRIB/ATTRIB.EXE 'C:\ATTRDIR\*.TXT' /S) || true
 rm -rf "$SRC/ATTRDIR"
-if echo "$output" | grep -q "ROOT.TXT" && echo "$output" | grep -q "NEST.TXT"; then
+if grep -q "ROOT.TXT" <<<"$output" && grep -q "NEST.TXT" <<<"$output"; then
     ok "ATTRIB /S (recursive listing)"
 else
     printf '%s\n' "$output"
@@ -783,91 +797,91 @@ else
 fi
 
 output=$(printf "line1\r\nline2\r\nline3\r\n" | run_dos CMD/MORE/MORE.COM) || true
-if echo "$output" | grep -q "line1" && echo "$output" | grep -q "line3"; then
+if grep -q "line1" <<<"$output" && grep -q "line3" <<<"$output"; then
     ok "MORE (piped stdin)"
 else
     fail "MORE (expected 'line1' and 'line3' in output)"
 fi
 
 output=$(run_dos CMD/MORE/MORE.COM < "$SRC/SETENV.BAT") || true
-if echo "$output" | grep -q "echo" && echo "$output" | grep -q "COUNTRY"; then
+if grep -q "echo" <<<"$output" && grep -q "COUNTRY" <<<"$output"; then
     ok "MORE (from file)"
 else
     fail "MORE (expected SETENV.BAT content via file redirection)"
 fi
 
 output=$(printf "Q\r\n" | run_dos CMD/DEBUG/DEBUG.COM) || true
-if echo "$output" | grep -q "^-"; then
+if grep -q "^-" <<<"$output"; then
     ok "DEBUG (launch and quit)"
 else
     fail "DEBUG (expected '-' prompt)"
 fi
 
 output=$(printf "R\r\nQ\r\n" | run_dos CMD/DEBUG/DEBUG.COM) || true
-if echo "$output" | grep -q "AX="; then
+if grep -q "AX=" <<<"$output"; then
     ok "DEBUG R (register dump)"
 else
     fail "DEBUG R (expected 'AX=' in register output)"
 fi
 
 output=$(printf "R AX\r\n1234\r\nR\r\nQ\r\n" | run_dos CMD/DEBUG/DEBUG.COM) || true
-if echo "$output" | grep -q "AX=1234"; then
+if grep -q "AX=1234" <<<"$output"; then
     ok "DEBUG R AX (set register)"
 else
     fail "DEBUG R AX (expected 'AX=1234')"
 fi
 
 output=$(printf "E 100 48 65 6C 6C 6F\r\nD 100 L5\r\nQ\r\n" | run_dos CMD/DEBUG/DEBUG.COM) || true
-if echo "$output" | grep -q "48 65 6C 6C 6F" && echo "$output" | grep -q "Hello"; then
+if grep -q "48 65 6C 6C 6F" <<<"$output" && grep -q "Hello" <<<"$output"; then
     ok "DEBUG E+D (enter + dump bytes)"
 else
     fail "DEBUG E+D (expected hex '48 65 6C 6C 6F' and ASCII 'Hello')"
 fi
 
 output=$(printf "F 100 L10 AA\r\nD 100 L10\r\nQ\r\n" | run_dos CMD/DEBUG/DEBUG.COM) || true
-if echo "$output" | grep -q "AA AA AA AA AA AA AA AA"; then
+if grep -q "AA AA AA AA AA AA AA AA" <<<"$output"; then
     ok "DEBUG F+D (fill memory)"
 else
     fail "DEBUG F+D (expected filled AA bytes)"
 fi
 
 output=$(printf "H 1234 0010\r\nQ\r\n" | run_dos CMD/DEBUG/DEBUG.COM) || true
-if echo "$output" | grep -q "1244  1224"; then
+if grep -q "1244  1224" <<<"$output"; then
     ok "DEBUG H (hex add/subtract: 1244 1224)"
 else
     fail "DEBUG H (expected '1244  1224' for 1234+10, 1234-10)"
 fi
 
 output=$(printf "E 100 41 42 43 44\r\nE 200 41 42 58 44\r\nC 100 L4 200\r\nQ\r\n" | run_dos CMD/DEBUG/DEBUG.COM) || true
-if echo "$output" | grep -q "43  58"; then
+if grep -q "43  58" <<<"$output"; then
     ok "DEBUG C (compare memory — found difference)"
 else
     fail "DEBUG C (expected '43  58' difference at offset 2)"
 fi
 
 output=$(printf "E 100 DE AD BE EF\r\nM 100 L4 200\r\nD 200 L4\r\nQ\r\n" | run_dos CMD/DEBUG/DEBUG.COM) || true
-if echo "$output" | grep -q "DE AD BE EF"; then
+if grep -q "DE AD BE EF" <<<"$output"; then
     ok "DEBUG M+D (move memory)"
 else
     fail "DEBUG M+D (expected 'DE AD BE EF' at 200)"
 fi
 
 output=$(printf "E 100 48 65 6C 6C 6F\r\nS 100 L20 6C 6C\r\nQ\r\n" | run_dos CMD/DEBUG/DEBUG.COM) || true
-if echo "$output" | grep -q ":0102"; then
+if grep -q ":0102" <<<"$output"; then
     ok "DEBUG S (search memory — found 'll' at 102)"
 else
     fail "DEBUG S (expected match at offset 0102)"
 fi
 
 output=$(printf "A 100\r\nNOP\r\nNOP\r\nINT 20\r\n\r\nU 100 L4\r\nQ\r\n" | run_dos CMD/DEBUG/DEBUG.COM) || true
-if echo "$output" | grep -q "NOP" && echo "$output" | grep -q "INT.*20"; then
+if grep -q "NOP" <<<"$output" && grep -q "INT.*20" <<<"$output"; then
     ok "DEBUG A+U (assemble + unassemble)"
 else
     fail "DEBUG A+U (expected NOP and INT 20)"
 fi
 
 output=$(printf "E 100 48 65 6C 6C 6F\r\nR CX\r\n5\r\nN DBGTEST.BIN\r\nW\r\nQ\r\n" | run_dos CMD/DEBUG/DEBUG.COM) || true
-if echo "$output" | grep -q "Writing 0005 bytes"; then
+if grep -q "Writing 0005 bytes" <<<"$output"; then
     ok "DEBUG N+W (write file)"
 else
     fail "DEBUG N+W (expected 'Writing 0005 bytes')"
@@ -879,7 +893,7 @@ else
 fi
 
 output=$(printf "N DBGTEST.BIN\r\nL\r\nD 100 L5\r\nQ\r\n" | run_dos CMD/DEBUG/DEBUG.COM) || true
-if echo "$output" | grep -q "Hello"; then
+if grep -q "Hello" <<<"$output"; then
     ok "DEBUG N+L (load file)"
 else
     fail "DEBUG N+L (expected 'Hello' in dump after load)"
@@ -887,21 +901,21 @@ fi
 rm -f "$SRC/DBGTEST.BIN"
 
 output=$(printf "\r\n" | timeout 5 "$BIN/dos-run" "$SRC/CMD/LABEL/LABEL.COM" 2>/dev/null) || true
-if echo "$output" | grep -q "Serial Number"; then
+if grep -q "Serial Number" <<<"$output"; then
     ok "LABEL (show volume info)"
 else
     fail "LABEL (expected 'Serial Number' in output)"
 fi
 
 output=$(printf "1L\r\nQ\r\nY\r\n" | timeout 30 "$BIN/dos-run" "$SRC/CMD/EDLIN/EDLIN.COM" SETENV.BAT 2>/dev/null | head -20 || true)
-if echo "$output" | grep -q "End of input file"; then
+if grep -q "End of input file" <<<"$output"; then
     ok "EDLIN (open + list)"
 else
     fail "EDLIN (expected 'End of input file')"
 fi
 
 output=$(printf "Q\r\nY\r\n" | timeout 30 "$BIN/dos-run" "$SRC/CMD/EDLIN/EDLIN.COM" NEWFILE.TXT 2>/dev/null | head -5 || true)
-if echo "$output" | grep -q "New file"; then
+if grep -q "New file" <<<"$output"; then
     ok "EDLIN (new file)"
 else
     fail "EDLIN (expected 'New file')"
@@ -910,7 +924,7 @@ fi
 rm -f "$SRC/EDLTEST.TXT" "$SRC/EDLTEST.BAK"
 output=$(printf "I\r\nHello\r\nWorld\r\n\x1a\r\n1,2L\r\nE\r\n" \
     | timeout 10 "$BIN/dos-run" "$SRC/CMD/EDLIN/EDLIN.COM" EDLTEST.TXT 2>/dev/null | head -20 || true)
-if echo "$output" | grep -q "Hello" && echo "$output" | grep -q "World"; then
+if grep -q "Hello" <<<"$output" && grep -q "World" <<<"$output"; then
     ok "EDLIN (insert + list)"
 else
     fail "EDLIN (expected 'Hello' and 'World' in listed output)"
@@ -923,7 +937,7 @@ fi
 
 output=$(printf "I\r\nL1\r\nL2\r\nL3\r\n\x1a\r\n2D\r\n1,2L\r\nE\r\n" \
     | timeout 10 "$BIN/dos-run" "$SRC/CMD/EDLIN/EDLIN.COM" EDLTEST.TXT 2>/dev/null | head -20 || true)
-if echo "$output" | grep -q "L1" && echo "$output" | grep -q "L3" && ! echo "$output" | grep "1,2L" -A2 | grep -q "L2"; then
+if grep -q "L1" <<<"$output" && grep -q "L3" <<<"$output" && ! grep -q "L2" <<<"$(grep -A2 "1,2L" <<<"$output")"; then
     ok "EDLIN (delete line)"
 else
     fail "EDLIN (expected L2 deleted, L1 and L3 remaining)"
@@ -931,7 +945,7 @@ fi
 
 output=$(printf "I\r\nAA\r\nBB\r\nCC\r\nDD\r\n\x1a\r\n2,3D\r\n1,2L\r\nE\r\n" \
     | timeout 10 "$BIN/dos-run" "$SRC/CMD/EDLIN/EDLIN.COM" EDLTEST.TXT 2>/dev/null | head -20 || true)
-if echo "$output" | grep -q "AA" && echo "$output" | grep -q "DD"; then
+if grep -q "AA" <<<"$output" && grep -q "DD" <<<"$output"; then
     ok "EDLIN (delete range)"
 else
     fail "EDLIN (expected BB,CC deleted, AA and DD remaining)"
@@ -939,7 +953,7 @@ fi
 
 output=$(printf "I\r\nOld1\r\nOld2\r\nOld3\r\n\x1a\r\n2\r\nNew2\r\n1,3L\r\nE\r\n" \
     | timeout 10 "$BIN/dos-run" "$SRC/CMD/EDLIN/EDLIN.COM" EDLTEST.TXT 2>/dev/null | head -20 || true)
-if echo "$output" | grep -q "New2"; then
+if grep -q "New2" <<<"$output"; then
     ok "EDLIN (edit line)"
 else
     fail "EDLIN (expected 'New2' after editing line 2)"
@@ -947,7 +961,7 @@ fi
 
 output=$(printf "I\r\nAAA\r\nBBB\r\nCCC\r\n\x1a\r\n1,1,4C\r\n1,4L\r\nE\r\n" \
     | timeout 10 "$BIN/dos-run" "$SRC/CMD/EDLIN/EDLIN.COM" EDLTEST.TXT 2>/dev/null | head -20 || true)
-if echo "$output" | grep -c "AAA" | grep -q "2"; then
+if [[ $(grep -c "AAA" <<<"$output") -eq 2 ]]; then
     ok "EDLIN (copy lines)"
 else
     fail "EDLIN (expected AAA to appear twice after copy)"
@@ -955,10 +969,10 @@ fi
 
 output=$(printf "I\r\nAAA\r\nBBB\r\nCCC\r\n\x1a\r\n3,3,1M\r\n1,3L\r\nE\r\n" \
     | timeout 10 "$BIN/dos-run" "$SRC/CMD/EDLIN/EDLIN.COM" EDLTEST.TXT 2>/dev/null | head -20 || true)
-if echo "$output" | grep "1,3L" -A4 | head -4 | grep -q "CCC"; then
+if grep -q "CCC" <<<"$(grep -A3 "1,3L" <<<"$output")"; then
     ok "EDLIN (move lines)"
 else
-    if echo "$output" | grep -q "1:.*CCC"; then
+    if grep -q "1:.*CCC" <<<"$output"; then
         ok "EDLIN (move lines)"
     else
         fail "EDLIN (expected CCC to be moved to line 1)"
@@ -967,7 +981,7 @@ fi
 
 output=$(printf "I\r\nAlpha\r\nBeta\r\nGamma\r\n\x1a\r\n1,3SBeta\r\nE\r\n" \
     | timeout 10 "$BIN/dos-run" "$SRC/CMD/EDLIN/EDLIN.COM" EDLTEST.TXT 2>/dev/null | head -20 || true)
-if echo "$output" | grep -q "2:.*Beta"; then
+if grep -q "2:.*Beta" <<<"$output"; then
     ok "EDLIN (search found)"
 else
     fail "EDLIN (expected search to find 'Beta' on line 2)"
@@ -975,7 +989,7 @@ fi
 
 output=$(printf "I\r\nAlpha\r\nBeta\r\n\x1a\r\n1,2SZzzzz\r\nE\r\n" \
     | timeout 10 "$BIN/dos-run" "$SRC/CMD/EDLIN/EDLIN.COM" EDLTEST.TXT 2>/dev/null | head -20 || true)
-if echo "$output" | grep -q "Not found"; then
+if grep -q "Not found" <<<"$output"; then
     ok "EDLIN (search not found)"
 else
     fail "EDLIN (expected 'Not found')"
@@ -983,7 +997,7 @@ fi
 
 output=$(printf "I\r\nAlpha\r\nBeta\r\nGamma\r\n\x1a\r\n1,3RBeta\x1aREPLACED\r\n1,3L\r\nE\r\n" \
     | timeout 10 "$BIN/dos-run" "$SRC/CMD/EDLIN/EDLIN.COM" EDLTEST.TXT 2>/dev/null | head -20 || true)
-if echo "$output" | grep -q "REPLACED"; then
+if grep -q "REPLACED" <<<"$output"; then
     ok "EDLIN (replace text)"
 else
     fail "EDLIN (expected 'REPLACED' after replace)"
@@ -991,7 +1005,7 @@ fi
 
 output=$(printf "I\r\nL1\r\nL2\r\nL3\r\nL4\r\nL5\r\n\x1a\r\n1P\r\nE\r\n" \
     | timeout 10 "$BIN/dos-run" "$SRC/CMD/EDLIN/EDLIN.COM" EDLTEST.TXT 2>/dev/null | head -30 || true)
-if echo "$output" | grep -q "L1" && echo "$output" | grep -q "L5"; then
+if grep -q "L1" <<<"$output" && grep -q "L5" <<<"$output"; then
     ok "EDLIN P (page displays lines)"
 else
     fail "EDLIN P (expected L1..L5 in page output)"
@@ -1008,7 +1022,7 @@ rm -f "$SRC/EDLWTEST.TXT" "$SRC/EDLWTEST.BAK"
 
 output=$(printf "I\r\nFirst\r\n\x1a\r\n2TSETENV.BAT\r\n1,3L\r\nE\r\n" \
     | timeout 10 "$BIN/dos-run" "$SRC/CMD/EDLIN/EDLIN.COM" EDLTEST.TXT 2>/dev/null | head -20 || true)
-if echo "$output" | grep -q "First" && echo "$output" | grep -q "echo"; then
+if grep -q "First" <<<"$output" && grep -q "echo" <<<"$output"; then
     ok "EDLIN (transfer file)"
 else
     fail "EDLIN (expected 'First' and transferred file content)"
@@ -1017,12 +1031,12 @@ fi
 printf 'LINE1\r\nLINE2\r\n\x1a\r\nLINE3\r\n' > "$SRC/EDLBTEST.TXT"
 output=$(printf '1,10L\r\nQ\r\nY\r\n' \
     | timeout 10 "$BIN/dos-run" "$SRC/CMD/EDLIN/EDLIN.COM" EDLBTEST.TXT /B 2>/dev/null | head -20 || true)
-if echo "$output" | grep -q "LINE3"; then
+if grep -q "LINE3" <<<"$output"; then
     ok "EDLIN /B (LINE3 visible after embedded ^Z)"
 else
     fail "EDLIN /B (LINE3 not found — /B flag did not suppress ^Z stop)"
 fi
-if echo "$output" | grep -q "LINE1" && echo "$output" | grep -q "LINE2"; then
+if grep -q "LINE1" <<<"$output" && grep -q "LINE2" <<<"$output"; then
     ok "EDLIN /B (LINE1 and LINE2 also present)"
 else
     fail "EDLIN /B (LINE1 or LINE2 missing)"
@@ -1030,7 +1044,7 @@ fi
 
 output=$(printf '1,10L\r\nQ\r\nY\r\n' \
     | timeout 10 "$BIN/dos-run" "$SRC/CMD/EDLIN/EDLIN.COM" EDLBTEST.TXT 2>/dev/null | head -20 || true)
-if ! echo "$output" | grep -q "LINE3"; then
+if ! grep -q "LINE3" <<<"$output"; then
     ok "EDLIN (no /B: LINE3 absent — ^Z stops load)"
 else
     fail "EDLIN (no /B: LINE3 should NOT appear — ^Z should stop load)"
@@ -1041,7 +1055,7 @@ rm -f "$SRC/EDLTEST.TXT" "$SRC/EDLTEST.BAK"
 
 rm -f "$SRC/CMD/REPLACE/SETENV.BAT"
 output=$(timeout 10 "$BIN/dos-run" --cwd='C:\' "$SRC/CMD/REPLACE/REPLACE.EXE" 'C:\SETENV.BAT' 'C:\CMD\REPLACE\' /A 2>/dev/null || true)
-if echo "$output" | grep -q "file(s) added"; then
+if grep -q "file(s) added" <<<"$output"; then
     ok "REPLACE /A (add mode)"
 else
     fail "REPLACE /A (expected 'file(s) added')"
@@ -1049,7 +1063,7 @@ fi
 rm -f "$SRC/CMD/REPLACE/SETENV.BAT"
 
 output=$(timeout 10 "$BIN/dos-run" "$SRC/CMD/REPLACE/REPLACE.EXE" 2>&1 || true)
-if echo "$output" | grep -q "Source path required"; then
+if grep -q "Source path required" <<<"$output"; then
     ok "REPLACE (no args error)"
 else
     fail "REPLACE (expected 'Source path required')"
@@ -1061,7 +1075,7 @@ for replace_conflict in "/A /S" "/A /U"; do
         "$SRC/CMD/REPLACE/REPLACE.EXE" 'C:\SETENV.BAT' 'C:\CMD\REPLACE\' \
         "${replace_args[@]}" 2>&1)
     replace_rc=$?
-    if [[ "$replace_rc" -eq 11 ]] && echo "$output" | grep -q 'Parse Error 11'; then
+    if [[ "$replace_rc" -eq 11 ]] && grep -q 'Parse Error 11' <<<"$output"; then
         ok "REPLACE $replace_conflict (incompatible combination rejected)"
     else
         fail "REPLACE $replace_conflict (expected incompatibility/errorlevel 11, got rc=$replace_rc)"
@@ -1073,7 +1087,7 @@ for replace_switch in A P R S U W; do
         "$SRC/CMD/REPLACE/REPLACE.EXE" 'C:\SETENV.BAT' 'C:\CMD\REPLACE\' \
         "/$replace_switch" "/$replace_switch" 2>&1)
     replace_rc=$?
-    if [[ "$replace_rc" -eq 11 ]] && echo "$output" | grep -q 'Parse Error 3'; then
+    if [[ "$replace_rc" -eq 11 ]] && grep -q 'Parse Error 3' <<<"$output"; then
         ok "REPLACE /$replace_switch duplicate rejected"
     else
         fail "REPLACE /$replace_switch duplicate (expected Parse Error 3/errorlevel 11, got rc=$replace_rc)"
@@ -1083,7 +1097,7 @@ done
 output=$(timeout 10 "$BIN/dos-run" --cwd='C:\' \
     "$SRC/CMD/REPLACE/REPLACE.EXE" 'C:\SETENV.BAT' 'C:\CMD\REPLACE\' /Z 2>&1)
 replace_unknown_rc=$?
-if [[ "$replace_unknown_rc" -eq 11 ]] && echo "$output" | grep -q 'Parse Error 3'; then
+if [[ "$replace_unknown_rc" -eq 11 ]] && grep -q 'Parse Error 3' <<<"$output"; then
     ok "REPLACE unknown switch rejected"
 else
     fail "REPLACE unknown switch (expected Parse Error 3/errorlevel 11, got rc=$replace_unknown_rc)"
@@ -1092,7 +1106,7 @@ fi
 output=$(timeout 10 "$BIN/dos-run" --cwd='C:\' \
     "$SRC/CMD/REPLACE/REPLACE.EXE" 'C:\SETENV.BAT' 'C:\CMD\REPLACE\' EXTRA 2>&1)
 replace_arity_rc=$?
-if [[ "$replace_arity_rc" -eq 11 ]] && echo "$output" | grep -q 'Parse Error 1'; then
+if [[ "$replace_arity_rc" -eq 11 ]] && grep -q 'Parse Error 1' <<<"$output"; then
     ok "REPLACE excess filespec rejected"
 else
     fail "REPLACE excess filespec (expected Parse Error 1/errorlevel 11, got rc=$replace_arity_rc)"
@@ -1106,7 +1120,7 @@ _stderr_tmp=$(mktemp)
 output=$(timeout 10 "$BIN/dos-run" --cwd='C:\' "$SRC/CMD/REPLACE/REPLACE.EXE" 'C:\REPLU.BAT' 'C:\CMD\REPLACE\' /U 2>"$_stderr_tmp"); _rc=$?; true
 _stderr=$(cat "$_stderr_tmp"); rm -f "$_stderr_tmp"
 rm -f "$SRC/REPLU.BAT" "$SRC/CMD/REPLACE/REPLU.BAT"
-if echo "$output" | grep -q "file(s) replaced"; then
+if grep -q "file(s) replaced" <<<"$output"; then
     ok "REPLACE /U (source newer, replaced)"
 else
     fail "REPLACE /U (expected 'file(s) replaced', got: $(echo "$output" | head -3))"
@@ -1122,7 +1136,7 @@ _stderr_tmp=$(mktemp)
 output=$(timeout 10 "$BIN/dos-run" --cwd='C:\' "$SRC/CMD/REPLACE/REPLACE.EXE" 'C:\REPLU.BAT' 'C:\CMD\REPLACE\' /U 2>"$_stderr_tmp"); _rc=$?; true
 _stderr=$(cat "$_stderr_tmp"); rm -f "$_stderr_tmp"
 rm -f "$SRC/REPLU.BAT" "$SRC/CMD/REPLACE/REPLU.BAT"
-if echo "$output" | grep -q "No files replaced"; then
+if grep -q "No files replaced" <<<"$output"; then
     ok "REPLACE /U (source older, no replacement)"
 else
     fail "REPLACE /U (expected 'No files replaced', got: $(echo "$output" | head -3))"
@@ -1131,7 +1145,7 @@ else
 fi
 
 output=$(timeout 10 "$BIN/dos-run" "$SRC/CMD/XCOPY/XCOPY.EXE" 2>&1 || true)
-if echo "$output" | grep -q "Invalid number of parameters"; then
+if grep -q "Invalid number of parameters" <<<"$output"; then
     ok "XCOPY (no args error)"
 else
     fail "XCOPY (expected 'Invalid number of parameters')"
@@ -1144,7 +1158,7 @@ for xcopy_switch in A E M P S V W; do
         "$BIN/dos-run" --cwd='C:\' "$SRC/CMD/XCOPY/XCOPY.EXE" \
         SETENV.BAT 'XCPDEST\' "/$xcopy_switch" "/$xcopy_switch" 2>&1)
     xcopy_rc=$?
-    if [[ "$xcopy_rc" -eq 4 ]] && echo "$output" | grep -q "Invalid switch - /$xcopy_switch"; then
+    if [[ "$xcopy_rc" -eq 4 ]] && grep -q "Invalid switch - /$xcopy_switch" <<<"$output"; then
         ok "XCOPY /$xcopy_switch duplicate rejected"
     else
         fail "XCOPY /$xcopy_switch duplicate (expected invalid switch/errorlevel 4, got rc=$xcopy_rc)"
@@ -1155,7 +1169,7 @@ output=$(timeout 10 env KVIKDOS="$XCOPY_KVIKDOS" KVIKDOS_AZZY=1 \
     "$BIN/dos-run" --cwd='C:\' "$SRC/CMD/XCOPY/XCOPY.EXE" \
     SETENV.BAT 'XCPDEST\' /D:01-01-90 /D:01-01-90 2>&1)
 xcopy_date_duplicate_rc=$?
-if [[ "$xcopy_date_duplicate_rc" -eq 4 ]] && echo "$output" | grep -q 'Invalid switch - /D'; then
+if [[ "$xcopy_date_duplicate_rc" -eq 4 ]] && grep -q 'Invalid switch - /D' <<<"$output"; then
     ok "XCOPY /D duplicate rejected"
 else
     fail "XCOPY /D duplicate (expected invalid switch/errorlevel 4, got rc=$xcopy_date_duplicate_rc)"
@@ -1165,7 +1179,7 @@ output=$(timeout 10 env KVIKDOS="$XCOPY_KVIKDOS" KVIKDOS_AZZY=1 \
     "$BIN/dos-run" --cwd='C:\' "$SRC/CMD/XCOPY/XCOPY.EXE" \
     SETENV.BAT 'XCPDEST\' /Z 2>&1)
 xcopy_unknown_rc=$?
-if [[ "$xcopy_unknown_rc" -eq 4 ]] && echo "$output" | grep -q 'Invalid switch - /Z'; then
+if [[ "$xcopy_unknown_rc" -eq 4 ]] && grep -q 'Invalid switch - /Z' <<<"$output"; then
     ok "XCOPY unknown switch rejected"
 else
     fail "XCOPY unknown switch (expected invalid switch/errorlevel 4, got rc=$xcopy_unknown_rc)"
@@ -1175,7 +1189,7 @@ output=$(timeout 10 env KVIKDOS="$XCOPY_KVIKDOS" KVIKDOS_AZZY=1 \
     "$BIN/dos-run" --cwd='C:\' "$SRC/CMD/XCOPY/XCOPY.EXE" \
     SETENV.BAT 'XCPDEST\' EXTRA 2>&1)
 xcopy_arity_rc=$?
-if [[ "$xcopy_arity_rc" -eq 4 ]] && echo "$output" | grep -q 'Invalid number of parameters - EXTRA'; then
+if [[ "$xcopy_arity_rc" -eq 4 ]] && grep -q 'Invalid number of parameters - EXTRA' <<<"$output"; then
     ok "XCOPY excess filespec rejected"
 else
     fail "XCOPY excess filespec (expected invalid parameter count/errorlevel 4, got rc=$xcopy_arity_rc)"
@@ -1185,7 +1199,7 @@ output=$(timeout 10 env KVIKDOS="$XCOPY_KVIKDOS" KVIKDOS_AZZY=1 \
     "$BIN/dos-run" --cwd='C:\' "$SRC/CMD/XCOPY/XCOPY.EXE" \
     SETENV.BAT 'XCPDEST\' /D:01-01-79 2>&1)
 xcopy_date_rc=$?
-if [[ "$xcopy_date_rc" -eq 4 ]] && echo "$output" | grep -q 'Invalid date'; then
+if [[ "$xcopy_date_rc" -eq 4 ]] && grep -q 'Invalid date' <<<"$output"; then
     ok "XCOPY date below DOS range rejected"
 else
     fail "XCOPY pre-1980 date (expected Invalid date/errorlevel 4, got rc=$xcopy_date_rc)"
@@ -1194,7 +1208,7 @@ fi
 printf "XcopyTest\r\n" > "$SRC/XCTEST1.TXT"
 mkdir -p "$SRC/XCPDEST"
 output=$(timeout 10 env KVIKDOS="$XCOPY_KVIKDOS" KVIKDOS_AZZY=1 "$BIN/dos-run" --cwd='C:\' "$SRC/CMD/XCOPY/XCOPY.EXE" 'XCTEST1.TXT' 'XCPDEST\' 2>/dev/null || true)
-if echo "$output" | grep -q "1 File(s) copied"; then
+if grep -q "1 File(s) copied" <<<"$output"; then
     ok "XCOPY (copy single file)"
 else
     fail "XCOPY (expected '1 File(s) copied')"
@@ -1211,7 +1225,7 @@ printf "Root\r\n" > "$SRC/XCPTEST/FILE1.TXT"
 printf "SubFile\r\n" > "$SRC/XCPTEST/SUB/FILE2.TXT"
 mkdir -p "$SRC/XCPDEST"
 output=$(timeout 10 env KVIKDOS="$XCOPY_KVIKDOS" KVIKDOS_AZZY=1 "$BIN/dos-run" --cwd='C:\' "$SRC/CMD/XCOPY/XCOPY.EXE" 'XCPTEST\*.*' 'XCPDEST\' /S 2>/dev/null || true)
-if echo "$output" | grep -q "2 File(s) copied"; then
+if grep -q "2 File(s) copied" <<<"$output"; then
     ok "XCOPY /S (copy subdirectory tree)"
 else
     fail "XCOPY /S (expected '2 File(s) copied')"
@@ -1226,7 +1240,7 @@ rm -rf "$SRC/XCPDEST"
 mkdir -p "$SRC/XCPTEST/EMPTY"
 mkdir -p "$SRC/XCPDEST"
 output=$(timeout 10 env KVIKDOS="$XCOPY_KVIKDOS" KVIKDOS_AZZY=1 "$BIN/dos-run" --cwd='C:\' "$SRC/CMD/XCOPY/XCOPY.EXE" 'XCPTEST\*.*' 'XCPDEST\' /S /E 2>/dev/null || true)
-if echo "$output" | grep -q "2 File(s) copied" && [ -d "$SRC/XCPDEST/EMPTY" ]; then
+if grep -q "2 File(s) copied" <<<"$output" && [ -d "$SRC/XCPDEST/EMPTY" ]; then
     ok "XCOPY /S /E (empty subdirectory created)"
 else
     fail "XCOPY /S /E (expected XCPDEST/EMPTY directory to be created)"
@@ -1236,13 +1250,13 @@ rm -rf "$SRC/XCPTEST" "$SRC/XCPDEST"
 rm -rf "$SRC/XCPTEST" "$SRC/XCPDEST"
 
 output=$(run_dos CMD/GRAFTABL/GRAFTABL.COM /STATUS) || true
-if echo "$output" | grep -q "Code Page"; then
+if grep -q "Code Page" <<<"$output"; then
     ok "GRAFTABL /STATUS (code page info)"
 else
     fail "GRAFTABL /STATUS (expected 'Code Page' in output)"
 fi
 output=$(run_dos CMD/GRAFTABL/GRAFTABL.COM /STA) || true
-if echo "$output" | grep -q "Code Page"; then
+if grep -q "Code Page" <<<"$output"; then
     ok "GRAFTABL /STA (short status synonym reaches code page query)"
 else
     fail "GRAFTABL /STA (expected 'Code Page' in output)"
@@ -1265,14 +1279,14 @@ else
 fi
 
 output=$(run_dos CMD/GRAFTABL/GRAFTABL.COM 437) || true
-if echo "$output" | grep -q "Active Code Page: 437"; then
+if grep -q "Active Code Page: 437" <<<"$output"; then
     ok "GRAFTABL 437 (load code page)"
 else
     fail "GRAFTABL 437 (expected 'Active Code Page: 437')"
 fi
 
 output=$(run_dos CMD/GRAFTABL/GRAFTABL.COM 850) || true
-if echo "$output" | grep -q "Active Code Page: 850"; then
+if grep -q "Active Code Page: 850" <<<"$output"; then
     ok "GRAFTABL 850 (load code page)"
 else
     fail "GRAFTABL 850 (expected 'Active Code Page: 850')"
@@ -1310,21 +1324,21 @@ fi
 rm -f "$E2B_TEST_EXE" "$E2B_TEST_BIN"
 
 E2B_ERR_OUT=$(run_dos TOOLS/EXE2BIN.EXE 'NONEXIST.EXE' 'NONEXIST.COM' 2>&1) || true
-if echo "$E2B_ERR_OUT" | grep -qi "file not found"; then
+if grep -qi "file not found" <<<"$E2B_ERR_OUT"; then
     ok "EXE2BIN (missing file error message)"
 else
     fail "EXE2BIN (expected 'File not found', got: $E2B_ERR_OUT)"
 fi
 
 output=$(timeout 5 "$BIN/dos-run" "$SRC/CMD/MEM/MEM.EXE" /PROGRAM 2>/dev/null | head -10) || true
-if echo "$output" | grep -q "Address" && echo "$output" | grep -q "Type"; then
+if grep -q "Address" <<<"$output" && grep -q "Type" <<<"$output"; then
     ok "MEM /PROGRAM (program listing)"
 else
     fail "MEM /PROGRAM (expected 'Address' and 'Type' column headers)"
 fi
 
 output=$(timeout 5 "$BIN/dos-run" "$SRC/CMD/MEM/MEM.EXE" /DEBUG 2>/dev/null | head -10) || true
-if echo "$output" | grep -q "Address" && echo "$output" | grep -q "Type"; then
+if grep -q "Address" <<<"$output" && grep -q "Type" <<<"$output"; then
     ok "MEM /DEBUG (debug listing)"
 else
     fail "MEM /DEBUG (expected 'Address' and 'Type' headers)"
@@ -1333,7 +1347,7 @@ fi
 for mem_pair in "/DEBUG /PROGRAM" "/DEBUG /DEBUG" "/PROGRAM /PROGRAM"; do
     read -r mem_first mem_second <<< "$mem_pair"
     output=$(run_dos_all_output CMD/MEM/MEM.EXE "$mem_first" "$mem_second"); mem_pair_rc=$?
-    if [[ "$mem_pair_rc" -eq 1 ]] && echo "$output" | grep -q "Parse Error 1"; then
+    if [[ "$mem_pair_rc" -eq 1 ]] && grep -q "Parse Error 1" <<<"$output"; then
         ok "MEM $mem_pair (second switch rejected)"
     else
         fail "MEM $mem_pair (expected Parse Error 1/errorlevel 1, got rc=$mem_pair_rc)"
@@ -1341,28 +1355,28 @@ for mem_pair in "/DEBUG /PROGRAM" "/DEBUG /DEBUG" "/PROGRAM /PROGRAM"; do
 done
 
 output=$(run_dos_all_output CMD/MEM/MEM.EXE /Z); mem_unknown_rc=$?
-if [[ "$mem_unknown_rc" -eq 1 ]] && echo "$output" | grep -q "Parse Error 3"; then
+if [[ "$mem_unknown_rc" -eq 1 ]] && grep -q "Parse Error 3" <<<"$output"; then
     ok "MEM unknown switch (rejected with errorlevel 1)"
 else
     fail "MEM unknown switch (expected Parse Error 3/errorlevel 1, got rc=$mem_unknown_rc)"
 fi
 
 output=$(run_dos_all_output CMD/MEM/MEM.EXE FOO); mem_positional_rc=$?
-if [[ "$mem_positional_rc" -eq 1 ]] && echo "$output" | grep -q "Parse Error 1"; then
+if [[ "$mem_positional_rc" -eq 1 ]] && grep -q "Parse Error 1" <<<"$output"; then
     ok "MEM positional operand (rejected with errorlevel 1)"
 else
     fail "MEM positional operand (expected Parse Error 1/errorlevel 1, got rc=$mem_positional_rc)"
 fi
 
 output=$(timeout 5 "$BIN/dos-run" "$SRC/CMD/MEM/MEM.EXE" /program 2>/dev/null | head -10) || true
-if echo "$output" | grep -q "Address" && echo "$output" | grep -q "Type"; then
+if grep -q "Address" <<<"$output" && grep -q "Type" <<<"$output"; then
     ok "MEM switch matching is case-insensitive"
 else
     fail "MEM lowercase /program was not accepted"
 fi
 
 output=$(run_dos CMD/FC/FC.EXE 'C:\NONEXIST.TXT' 'C:\SETENV.BAT' 2>&1) || true
-if echo "$output" | grep -qi "cannot open"; then
+if grep -qi "cannot open" <<<"$output"; then
     ok "FC (nonexistent file error)"
 else
     fail "FC (expected 'cannot open' for nonexistent file)"
@@ -1371,7 +1385,7 @@ fi
 printf "same\r\ndiff1\r\ndiff2\r\ndiff3\r\ndiff4\r\nsame\r\n" > "$SRC/FCA1.TXT"
 printf "same\r\nalt1\r\nalt2\r\nalt3\r\nalt4\r\nsame\r\n" > "$SRC/FCA2.TXT"
 output=$(run_dos CMD/FC/FC.EXE /A 'C:\FCA1.TXT' 'C:\FCA2.TXT') || true
-if echo "$output" | grep -q "\.\.\."; then
+if grep -q "\.\.\." <<<"$output"; then
     ok "FC /A (abbreviated output with '...')"
 else
     fail "FC /A (expected '...' in abbreviated diff output)"
@@ -1382,7 +1396,7 @@ printf "line1\r\nline2\r\nline3\r\n" > "$SRC/FCLB1.TXT"
 printf "line1\r\nline2\r\nline3\r\n" > "$SRC/FCLB2.TXT"
 for line_buffer in 1 20; do
     output=$(run_dos CMD/FC/FC.EXE "/LB$line_buffer" 'C:\FCLB1.TXT' 'C:\FCLB2.TXT'); fc_line_buffer_rc=$?
-    if [[ "$fc_line_buffer_rc" -eq 0 ]] && echo "$output" | grep -qi "no differences"; then
+    if [[ "$fc_line_buffer_rc" -eq 0 ]] && grep -qi "no differences" <<<"$output"; then
         ok "FC /LB$line_buffer (line buffer size applied)"
     else
         fail "FC /LB$line_buffer (expected identical comparison, got rc=$fc_line_buffer_rc)"
@@ -1390,14 +1404,14 @@ for line_buffer in 1 20; do
 done
 
 output=$(run_dos CMD/FC/FC.EXE /LB 'C:\FCLB1.TXT' 'C:\FCLB2.TXT'); fc_empty_lb_rc=$?
-if [[ "$fc_empty_lb_rc" -eq 0 ]] && echo "$output" | grep -qi "no differences"; then
+if [[ "$fc_empty_lb_rc" -eq 0 ]] && grep -qi "no differences" <<<"$output"; then
     ok "FC /LB without digits (historical default-buffer behavior)"
 else
     fail "FC /LB without digits (expected default-buffer success, got rc=$fc_empty_lb_rc)"
 fi
 
 output=$(run_dos_all_output CMD/FC/FC.EXE /LB0 'C:\FCLB1.TXT' 'C:\FCLB2.TXT'); fc_zero_lb_rc=$?
-if [[ "$fc_zero_lb_rc" -eq 1 ]] && echo "$output" | grep -qi "out of memory"; then
+if [[ "$fc_zero_lb_rc" -eq 1 ]] && grep -qi "out of memory" <<<"$output"; then
     ok "FC /LB0 (zero-sized buffer rejected by allocation path)"
 else
     fail "FC /LB0 (expected out of memory/errorlevel 1, got rc=$fc_zero_lb_rc)"
@@ -1407,7 +1421,7 @@ rm -f "$SRC/FCLB1.TXT" "$SRC/FCLB2.TXT"
 printf "same\r\ndiff1\r\ndiff2\r\ndiff3\r\ndiff4\r\nsame\r\n" > "$SRC/FCA1.TXT"
 printf "same\r\nalt1\r\nalt2\r\nalt3\r\nalt4\r\nsame\r\n" > "$SRC/FCA2.TXT"
 output=$(run_dos CMD/FC/FC.EXE 'C:\FCA1.TXT' 'C:\FCA2.TXT') || true
-if ! echo "$output" | grep -q "\.\.\."; then
+if ! grep -q "\.\.\." <<<"$output"; then
     ok "FC /A control (no '...' without /A)"
 else
     fail "FC /A control (unexpected '...' in non-abbreviated output)"
@@ -1417,7 +1431,7 @@ rm -f "$SRC/FCA1.TXT" "$SRC/FCA2.TXT"
 printf "VerifyTest\r\n" > "$SRC/XCVTEST.TXT"
 mkdir -p "$SRC/XCVDEST"
 output=$(timeout 10 env KVIKDOS="$XCOPY_KVIKDOS" KVIKDOS_AZZY=1 "$BIN/dos-run" --cwd='C:\' "$SRC/CMD/XCOPY/XCOPY.EXE" 'XCVTEST.TXT' 'XCVDEST\' /V 2>/dev/null || true)
-if echo "$output" | grep -q "1 File(s) copied"; then
+if grep -q "1 File(s) copied" <<<"$output"; then
     ok "XCOPY /V (copy with verify)"
 else
     fail "XCOPY /V (expected '1 File(s) copied')"
@@ -1435,13 +1449,13 @@ mkdir -p "$SRC/XCADEST"
 run_dos CMD/ATTRIB/ATTRIB.EXE '+A' 'C:\XCATEST.TXT' > /dev/null 2>&1 || true
 run_dos CMD/ATTRIB/ATTRIB.EXE '-A' 'C:\XCATEST2.TXT' > /dev/null 2>&1 || true
 output=$(timeout 10 env KVIKDOS="$XCOPY_KVIKDOS" KVIKDOS_AZZY=1 "$BIN/dos-run" --cwd='C:\' "$SRC/CMD/XCOPY/XCOPY.EXE" 'C:\XCATEST*.TXT' 'C:\XCADEST\' /A 2>/dev/null || true)
-if echo "$output" | grep -q "1 File(s) copied"; then
+if grep -q "1 File(s) copied" <<<"$output"; then
     ok "XCOPY /A (copied only archived file)"
 else
     fail "XCOPY /A (expected '1 File(s) copied', got: $(echo "$output" | head -3))"
 fi
 attr_out=$(run_dos CMD/ATTRIB/ATTRIB.EXE 'C:\XCATEST.TXT') || true
-if echo "$attr_out" | grep -q "A"; then
+if grep -q "A" <<<"$attr_out"; then
     ok "XCOPY /A (archive bit preserved on source)"
 else
     fail "XCOPY /A (archive bit should still be set after /A)"
@@ -1454,13 +1468,13 @@ mkdir -p "$SRC/XCMDEST"
 run_dos CMD/ATTRIB/ATTRIB.EXE '+A' 'C:\XCMTEST.TXT' > /dev/null 2>&1 || true
 run_dos CMD/ATTRIB/ATTRIB.EXE '-A' 'C:\XCMTEST2.TXT' > /dev/null 2>&1 || true
 output=$(timeout 10 env KVIKDOS="$XCOPY_KVIKDOS" KVIKDOS_AZZY=1 "$BIN/dos-run" --cwd='C:\' "$SRC/CMD/XCOPY/XCOPY.EXE" 'C:\XCMTEST*.TXT' 'C:\XCMDEST\' /M 2>/dev/null || true)
-if echo "$output" | grep -q "1 File(s) copied"; then
+if grep -q "1 File(s) copied" <<<"$output"; then
     ok "XCOPY /M (copied only archived file)"
 else
     fail "XCOPY /M (expected '1 File(s) copied', got: $(echo "$output" | head -3))"
 fi
 attr_out=$(run_dos CMD/ATTRIB/ATTRIB.EXE 'C:\XCMTEST.TXT') || true
-if ! echo "$attr_out" | grep -q " A "; then
+if ! grep -q " A " <<<"$attr_out"; then
     ok "XCOPY /M (archive bit cleared on source)"
 else
     fail "XCOPY /M (archive bit should be cleared after /M)"
@@ -1479,12 +1493,12 @@ for xcopy_archive_order in "A M" "M A"; do
         "$archive_file" "$archive_dest\\" "/$first_mode" "/$last_mode" 2>/dev/null || true)
     attr_out=$(run_dos CMD/ATTRIB/ATTRIB.EXE "C:\\$archive_file") || true
     archive_state_ok=false
-    if [[ "$last_mode" == M ]] && ! echo "$attr_out" | grep -q ' A '; then
+    if [[ "$last_mode" == M ]] && ! grep -q ' A ' <<<"$attr_out"; then
         archive_state_ok=true
-    elif [[ "$last_mode" == A ]] && echo "$attr_out" | grep -q 'A'; then
+    elif [[ "$last_mode" == A ]] && grep -q 'A' <<<"$attr_out"; then
         archive_state_ok=true
     fi
-    if echo "$output" | grep -q '1 File(s) copied' && $archive_state_ok; then
+    if grep -q '1 File(s) copied' <<<"$output" && $archive_state_ok; then
         ok "XCOPY /$first_mode /$last_mode (last archive mode controls source attribute)"
     else
         fail "XCOPY /$first_mode /$last_mode (last archive mode did not win)"
@@ -1497,7 +1511,7 @@ touch -t 199006150000 "$SRC/XCDTEST.TXT"
 mkdir -p "$SRC/XCDDEST"
 output=$(timeout 10 env KVIKDOS="$XCOPY_KVIKDOS" KVIKDOS_AZZY=1 "$BIN/dos-run" --cwd='C:\' \
     "$SRC/CMD/XCOPY/XCOPY.EXE" 'XCDTEST.TXT' 'XCDDEST\' '/D:01-01-90' 2>/dev/null || true)
-if echo "$output" | grep -q "1 File(s) copied"; then
+if grep -q "1 File(s) copied" <<<"$output"; then
     ok "XCOPY /D:01-01-90 (copied file dated 06/15/90)"
 else
     fail "XCOPY /D:01-01-90 (expected '1 File(s) copied', got: $(echo "$output" | head -3))"
@@ -1506,7 +1520,7 @@ rm -rf "$SRC/XCDDEST"
 mkdir -p "$SRC/XCDDEST"
 output=$(timeout 10 env KVIKDOS="$XCOPY_KVIKDOS" KVIKDOS_AZZY=1 "$BIN/dos-run" --cwd='C:\' \
     "$SRC/CMD/XCOPY/XCOPY.EXE" 'XCDTEST.TXT' 'XCDDEST\' '/D:12-31-90' 2>/dev/null || true)
-if ! echo "$output" | grep -q "1 File(s) copied" && [ ! -f "$SRC/XCDDEST/XCDTEST.TXT" ]; then
+if ! grep -q "1 File(s) copied" <<<"$output" && [ ! -f "$SRC/XCDDEST/XCDTEST.TXT" ]; then
     ok "XCOPY /D:12-31-90 (skipped file dated 06/15/90)"
 else
     fail "XCOPY /D:12-31-90 (file should not have been copied)"
@@ -1516,7 +1530,7 @@ rm -rf "$SRC/XCDDEST" "$SRC/XCDTEST.TXT"
 printf "WaitTest\r\n" > "$SRC/XCWTEST.TXT"
 mkdir -p "$SRC/XCWDEST"
 output=$(echo "x" | timeout 10 env KVIKDOS="$XCOPY_KVIKDOS" KVIKDOS_AZZY=1 "$BIN/dos-run" --cwd='C:\' "$SRC/CMD/XCOPY/XCOPY.EXE" 'XCWTEST.TXT' 'XCWDEST\' /W 2>/dev/null || true)
-if echo "$output" | grep -qi "Press any key" && echo "$output" | grep -q "1 File(s) copied"; then
+if grep -qi "Press any key" <<<"$output" && grep -q "1 File(s) copied" <<<"$output"; then
     ok "XCOPY /W (waited for key, then copied file)"
 else
     fail "XCOPY /W (expected 'Press any key' + '1 File(s) copied', got: $(echo "$output" | head -3))"
@@ -1529,7 +1543,7 @@ chmod 444 "$SRC/RPLRDEST/RPLR.TXT"
 run_dos CMD/ATTRIB/ATTRIB.EXE '+R' 'C:\RPLRDEST\RPLR.TXT' > /dev/null 2>&1 || true
 printf "REPLACED_DATA\r\n" > "$SRC/RPLR.TXT"
 output=$(timeout 10 "$BIN/dos-run" --cwd='C:\' "$SRC/CMD/REPLACE/REPLACE.EXE" 'C:\RPLR.TXT' 'C:\RPLRDEST\' /R 2>/dev/null || true)
-if echo "$output" | grep -q "file(s) replaced"; then
+if grep -q "file(s) replaced" <<<"$output"; then
     ok "REPLACE /R (replace read-only file)"
 else
     fail "REPLACE /R (expected 'file(s) replaced')"
@@ -1543,7 +1557,7 @@ printf "DEST_SUB1\r\n" > "$SRC/RPLSDEST/SUB1/RPLS.TXT"
 printf "DEST_SUB2\r\n" > "$SRC/RPLSDEST/SUB2/RPLS.TXT"
 printf "REPLACED_BY_S\r\n" > "$SRC/RPLS.TXT"
 output=$(timeout 10 "$BIN/dos-run" --cwd='C:\' "$SRC/CMD/REPLACE/REPLACE.EXE" 'C:\RPLS.TXT' 'C:\RPLSDEST\' /S 2>/dev/null || true)
-if echo "$output" | grep -q "file(s) replaced"; then
+if grep -q "file(s) replaced" <<<"$output"; then
     ok "REPLACE /S (recursive replacement)"
 else
     fail "REPLACE /S (expected 'file(s) replaced', got: $(echo "$output" | head -3))"
@@ -1564,7 +1578,7 @@ mkdir -p "$SRC/RPLWDEST"
 printf "OldData\r\n" > "$SRC/RPLWDEST/RPLW.TXT"
 printf "NewData\r\n" > "$SRC/RPLW.TXT"
 output=$(echo "x" | timeout 10 "$BIN/dos-run" --cwd='C:\' "$SRC/CMD/REPLACE/REPLACE.EXE" 'C:\RPLW.TXT' 'C:\RPLWDEST\' /W 2>/dev/null || true)
-if echo "$output" | grep -qi "Replacing"; then
+if grep -qi "Replacing" <<<"$output"; then
     ok "REPLACE /W (waited for key, then replaced file)"
 else
     fail "REPLACE /W (expected 'Replacing' in output, got: $(echo "$output" | head -3))"
@@ -1579,102 +1593,102 @@ KVSUB="$SRC/CMD/COMMAND/KVSUB.BAT"
 KVTXT="$SRC/CMD/COMMAND/KVTST.TXT"
 
 out=$(run_dos_all_output CMD/COMMAND/COMMAND.COM /E:160 /C 'ECHO COMMAND_E_MIN') || true
-if echo "$out" | grep -q '^COMMAND_E_MIN'; then
+if grep -q '^COMMAND_E_MIN' <<<"$out"; then
     ok "COMMAND.COM /E:160 (minimum environment size accepted)"
 else
     fail "COMMAND.COM /E:160 (minimum rejected, got: $out)"
 fi
 out=$(run_dos_all_output CMD/COMMAND/COMMAND.COM /E:32768 /C 'ECHO COMMAND_E_MAX') || true
-if echo "$out" | grep -q '^COMMAND_E_MAX'; then
+if grep -q '^COMMAND_E_MAX' <<<"$out"; then
     ok "COMMAND.COM /E:32768 (maximum environment size accepted)"
 else
     fail "COMMAND.COM /E:32768 (maximum rejected, got: $out)"
 fi
 out=$(run_dos_all_output CMD/COMMAND/COMMAND.COM /E:159 /C 'ECHO COMMAND_E_LOW') || true
-if echo "$out" | grep -q '^Parameter value not in allowed range' \
-    && echo "$out" | grep -q '^COMMAND_E_LOW'; then
+if grep -q '^Parameter value not in allowed range' <<<"$out" \
+    && grep -q '^COMMAND_E_LOW' <<<"$out"; then
     ok "COMMAND.COM /E:159 (below-range value diagnosed before /C)"
 else
     fail "COMMAND.COM /E:159 (expected range diagnostic, got: $out)"
 fi
 out=$(run_dos_all_output CMD/COMMAND/COMMAND.COM /E:32769 /C 'ECHO COMMAND_E_HIGH') || true
-if echo "$out" | grep -q '^Parameter value not in allowed range' \
-    && echo "$out" | grep -q '^COMMAND_E_HIGH'; then
+if grep -q '^Parameter value not in allowed range' <<<"$out" \
+    && grep -q '^COMMAND_E_HIGH' <<<"$out"; then
     ok "COMMAND.COM /E:32769 (above-range value diagnosed before /C)"
 else
     fail "COMMAND.COM /E:32769 (expected range diagnostic, got: $out)"
 fi
 out=$(run_dos_all_output CMD/COMMAND/COMMAND.COM /E:160 /E:176 /C 'ECHO COMMAND_E_DUP') || true
-if echo "$out" | grep -q '^Too many parameters' \
-    && echo "$out" | grep -q '^COMMAND_E_DUP'; then
+if grep -q '^Too many parameters' <<<"$out" \
+    && grep -q '^COMMAND_E_DUP' <<<"$out"; then
     ok "COMMAND.COM duplicate /E (diagnosed before /C)"
 else
     fail "COMMAND.COM duplicate /E (expected diagnostic, got: $out)"
 fi
 out=$(run_dos_all_output CMD/COMMAND/COMMAND.COM /MSG /C 'ECHO COMMAND_MSG_NOP') || true
-if echo "$out" | grep -q '^Required parameter missing' \
-    && echo "$out" | grep -q '^COMMAND_MSG_NOP'; then
+if grep -q '^Required parameter missing' <<<"$out" \
+    && grep -q '^COMMAND_MSG_NOP' <<<"$out"; then
     ok "COMMAND.COM /MSG without /P (required relationship diagnosed)"
 else
     fail "COMMAND.COM /MSG without /P (expected diagnostic, got: $out)"
 fi
 out=$(run_dos_all_output CMD/COMMAND/COMMAND.COM /D /C 'ECHO COMMAND_D_ACCEPTED') || true
-if echo "$out" | grep -q '^COMMAND_D_ACCEPTED'; then
+if grep -q '^COMMAND_D_ACCEPTED' <<<"$out"; then
     ok "COMMAND.COM /D (startup date/time suppression switch accepted)"
 else
     fail "COMMAND.COM /D (startup failed, got: $out)"
 fi
 out=$(run_dos_all_output CMD/COMMAND/COMMAND.COM /F /C 'ECHO COMMAND_F_ACCEPTED') || true
-if echo "$out" | grep -q '^COMMAND_F_ACCEPTED'; then
+if grep -q '^COMMAND_F_ACCEPTED' <<<"$out"; then
     ok "COMMAND.COM /F (critical-error fail switch accepted)"
 else
     fail "COMMAND.COM /F (startup failed, got: $out)"
 fi
 out=$(run_dos_all_output CMD/COMMAND/COMMAND.COM /C 'ECHO COMMAND_C_REST /D') || true
-if echo "$out" | grep -q '^COMMAND_C_REST /D'; then
+if grep -q '^COMMAND_C_REST /D' <<<"$out"; then
     ok "COMMAND.COM /C consumes the remaining command line verbatim"
 else
     fail "COMMAND.COM /C did not consume the remaining line (got: $out)"
 fi
 
 out=$(run_dos CMD/COMMAND/COMMAND.COM /C VER) || true
-if echo "$out" | grep -Fq "MS-DOS Version 6.22" \
-    && ! echo "$out" | grep -Fq "Version 4.00"; then
+if grep -Fq "MS-DOS Version 6.22" <<<"$out" \
+    && ! grep -Fq "Version 4.00" <<<"$out"; then
     ok "COMMAND.COM VER reports the DOS 6.22 product version"
 else
     fail "COMMAND.COM VER (expected DOS 6.22 without stale 5.00 text, got: $out)"
 fi
 
 out=$(run_dos CMD/COMMAND/COMMAND.COM /C 'ECHO HELLO_KVIKDOS_TEST') || true
-if echo "$out" | grep -q "HELLO_KVIKDOS_TEST"; then
+if grep -q "HELLO_KVIKDOS_TEST" <<<"$out"; then
     ok "COMMAND.COM ECHO"
 else
     fail "COMMAND.COM ECHO (expected 'HELLO_KVIKDOS_TEST', got: $out)"
 fi
 
 out=$(run_dos CMD/COMMAND/COMMAND.COM /C SET) || true
-if echo "$out" | grep -qi "COMSPEC="; then
+if grep -qi "COMSPEC=" <<<"$out"; then
     ok "COMMAND.COM SET (lists env)"
 else
     fail "COMMAND.COM SET (expected 'COMSPEC=' in output, got: $out)"
 fi
 
 out=$(run_dos CMD/COMMAND/COMMAND.COM /C PATH) || true
-if echo "$out" | grep -qi "PATH=\|No Path"; then
+if grep -qi "PATH=\|No Path" <<<"$out"; then
     ok "COMMAND.COM PATH (show)"
 else
     fail "COMMAND.COM PATH (expected 'PATH=' or 'No Path', got: $out)"
 fi
 
 out=$(run_dos CMD/COMMAND/COMMAND.COM /C 'DIR C:\CMD\COMMAND') || true
-if echo "$out" | grep -qi "COMMAND"; then
+if grep -qi "COMMAND" <<<"$out"; then
     ok "COMMAND.COM DIR"
 else
     fail "COMMAND.COM DIR (expected 'COMMAND' in listing, got: $out)"
 fi
 
 out=$(run_dos CMD/COMMAND/COMMAND.COM /C 'DIR C:\CMD\COMMAND /W') || true
-if echo "$out" | grep -qi "COMMAND"; then
+if grep -qi "COMMAND" <<<"$out"; then
     ok "COMMAND.COM DIR /W"
 else
     fail "COMMAND.COM DIR /W (expected 'COMMAND' in wide listing, got: $out)"
@@ -1682,7 +1696,7 @@ fi
 
 out=$(run_dos CMD/COMMAND/COMMAND.COM /C 'DIR C:\CMD\COMMAND\COMMAND.COM /B') || true
 dir_bare_out=$(printf '%s' "$out" | tr -d '\r')
-if echo "$dir_bare_out" | grep -q '^COMMAND\.COM$' && ! echo "$dir_bare_out" | grep -qi 'Volume\|Directory of\|File(s)'; then
+if grep -q '^COMMAND\.COM$' <<<"$dir_bare_out" && ! grep -qi 'Volume\|Directory of\|File(s)' <<<"$dir_bare_out"; then
     ok "COMMAND.COM DIR /B (bare name without header or trailer)"
 else
     fail "COMMAND.COM DIR /B (expected only bare COMMAND.COM entry, got: $out)"
@@ -1690,7 +1704,7 @@ fi
 
 out=$(run_dos CMD/COMMAND/COMMAND.COM /C 'DIR C:\CMD\COMMAND\COMMAND.COM /B /L') || true
 dir_lower_out=$(printf '%s' "$out" | tr -d '\r')
-if echo "$dir_lower_out" | grep -q '^command\.com$'; then
+if grep -q '^command\.com$' <<<"$dir_lower_out"; then
     ok "COMMAND.COM DIR /L (lowercase bare listing)"
 else
     fail "COMMAND.COM DIR /L (expected lowercase command.com, got: $out)"
@@ -1698,20 +1712,20 @@ fi
 
 out=$(run_dos CMD/COMMAND/COMMAND.COM /C 'DIR C:\CMD\COMMAND /A:-D /B') || true
 dir_attr_out=$(printf '%s' "$out" | tr -d '\r')
-if echo "$dir_attr_out" | grep -q '^COMMAND\.COM$'; then
+if grep -q '^COMMAND\.COM$' <<<"$dir_attr_out"; then
     ok "COMMAND.COM DIR /A:-D (excludes directories)"
 else
     fail "COMMAND.COM DIR /A:-D (expected files including COMMAND.COM, got: $out)"
 fi
 
 out=$(run_dos_all_output CMD/COMMAND/COMMAND.COM /C 'DIR /P /P') || true
-if echo "$out" | grep -q '^Parse Error 1'; then
+if grep -q '^Parse Error 1' <<<"$out"; then
     ok "COMMAND.COM DIR duplicate /P (rejected by parser)"
 else
     fail "COMMAND.COM DIR duplicate /P (expected Parse Error 1, got: $out)"
 fi
 out=$(run_dos_all_output CMD/COMMAND/COMMAND.COM /C 'DIR /Z') || true
-if echo "$out" | grep -q '^Parse Error 3'; then
+if grep -q '^Parse Error 3' <<<"$out"; then
     ok "COMMAND.COM DIR unknown switch (rejected by parser)"
 else
     fail "COMMAND.COM DIR unknown switch (expected Parse Error 3, got: $out)"
@@ -1720,9 +1734,9 @@ fi
 printf '@ECHO OFF\r\nSET DIRCMD=/B /L\r\nDIR C:\\CMD\\COMMAND\\COMMAND.COM\r\nECHO DIRCMD_OVERRIDE_L\r\nDIR C:\\CMD\\COMMAND\\COMMAND.COM /-L\r\nECHO DIRCMD_OVERRIDE_B\r\nDIR C:\\CMD\\COMMAND\\COMMAND.COM /-B\r\n' > "$KVBAT"
 out=$(run_dos CMD/COMMAND/COMMAND.COM /C 'C:\CMD\COMMAND\KVTEST.BAT') || true
 rm -f "$KVBAT"
-if echo "$out" | tr -d '\r' | grep -q '^command\.com$' &&
-   echo "$out" | tr -d '\r' | grep -A1 '^DIRCMD_OVERRIDE_L$' | grep -q '^COMMAND\.COM$' &&
-   echo "$out" | grep -A4 'DIRCMD_OVERRIDE_B' | grep -q 'Directory of'; then
+if grep -q '^command\.com$' <<<"${out//$'\r'/}" &&
+   grep -q '^COMMAND\.COM$' <<<"$(grep -A1 '^DIRCMD_OVERRIDE_L$' <<<"${out//$'\r'/}")" &&
+   grep -q 'Directory of' <<<"$(grep -A4 'DIRCMD_OVERRIDE_B' <<<"$out")"; then
     ok "COMMAND.COM DIRCMD defaults and /- switch overrides"
 else
     fail "COMMAND.COM DIRCMD defaults/overrides (got: $out)"
@@ -1790,21 +1804,21 @@ for recursive_name in \
     'C:\CMD\COMMAND\KVDIR5\ROOT.TXT' \
     'C:\CMD\COMMAND\KVDIR5\SUB1\ONE.TXT' \
     'C:\CMD\COMMAND\KVDIR5\SUB1\DEEP\TWO.TXT'; do
-    echo "$out" | tr -d '\r' | grep -Fqx "$recursive_name" || fail "COMMAND.COM DIR /S missing $recursive_name"
+    grep -Fqx "$recursive_name" <<<"${out//$'\r'/}" || fail "COMMAND.COM DIR /S missing $recursive_name"
 done
-if ! echo "$out" | grep -q 'THREE.BIN'; then
+if ! grep -q 'THREE.BIN' <<<"$out"; then
     ok "COMMAND.COM DIR /S /B (recursive full paths and wildcard filtering)"
 else
     fail "COMMAND.COM DIR /S wildcard filtering (got: $out)"
 fi
 out=$(run_dos_all_output CMD/COMMAND/COMMAND.COM /C 'DIR /O:Q') || true
-if echo "$out" | grep -q '^Parse Error'; then
+if grep -q '^Parse Error' <<<"$out"; then
     ok "COMMAND.COM DIR invalid /O key rejected"
 else
     fail "COMMAND.COM DIR invalid /O key (got: $out)"
 fi
 out=$(run_dos_all_output CMD/COMMAND/COMMAND.COM /C 'DIR /O:N /O:S') || true
-if echo "$out" | grep -q '^Parse Error 1'; then
+if grep -q '^Parse Error 1' <<<"$out"; then
     ok "COMMAND.COM DIR duplicate /O rejected"
 else
     fail "COMMAND.COM DIR duplicate /O (got: $out)"
@@ -1812,7 +1826,7 @@ fi
 rm -rf "$DIR5_TMP"
 
 out=$(run_dos CMD/COMMAND/COMMAND.COM /C CHCP) || true
-if echo "$out" | grep -q '^Active code page: 437'; then
+if grep -q '^Active code page: 437' <<<"$out"; then
     ok "COMMAND.COM CHCP (queries active code page 437)"
 else
     fail "COMMAND.COM CHCP (expected active code page 437, got: $out)"
@@ -1826,21 +1840,21 @@ else
 fi
 
 out=$(run_dos CMD/COMMAND/COMMAND.COM /C VOL) || true
-if echo "$out" | grep -qi "Volume\|volume in drive"; then
+if grep -qi "Volume\|volume in drive" <<<"$out"; then
     ok "COMMAND.COM VOL"
 else
     fail "COMMAND.COM VOL (expected 'Volume' in output, got: $out)"
 fi
 
 out=$(run_dos CMD/COMMAND/COMMAND.COM /C BREAK) || true
-if echo "$out" | grep -qi "BREAK is"; then
+if grep -qi "BREAK is" <<<"$out"; then
     ok "COMMAND.COM BREAK (show state)"
 else
     fail "COMMAND.COM BREAK (expected 'BREAK is', got: $out)"
 fi
 
 out=$(run_dos CMD/COMMAND/COMMAND.COM /C VERIFY) || true
-if echo "$out" | grep -qi "VERIFY is"; then
+if grep -qi "VERIFY is" <<<"$out"; then
     ok "COMMAND.COM VERIFY (show state)"
 else
     fail "COMMAND.COM VERIFY (expected 'VERIFY is', got: $out)"
@@ -1849,7 +1863,7 @@ fi
 printf 'HELLO_TYPE_TEST\r\n' > "$KVTXT"
 out=$(run_dos CMD/COMMAND/COMMAND.COM /C 'TYPE C:\CMD\COMMAND\KVTST.TXT') || true
 rm -f "$KVTXT"
-if echo "$out" | grep -q "HELLO_TYPE_TEST"; then
+if grep -q "HELLO_TYPE_TEST" <<<"$out"; then
     ok "COMMAND.COM TYPE"
 else
     fail "COMMAND.COM TYPE (expected 'HELLO_TYPE_TEST', got: $out)"
@@ -1858,7 +1872,7 @@ fi
 printf 'GOTO SKIP\r\nECHO SHOULD_NOT_APPEAR\r\n:SKIP\r\nECHO GOTO_OK\r\n' > "$KVBAT"
 out=$(run_dos CMD/COMMAND/COMMAND.COM /C 'C:\CMD\COMMAND\KVTEST.BAT') || true
 rm -f "$KVBAT"
-if echo "$out" | grep -q "GOTO_OK" && ! echo "$out" | grep -q "SHOULD_NOT_APPEAR"; then
+if grep -q "GOTO_OK" <<<"$out" && ! grep -q "SHOULD_NOT_APPEAR" <<<"$out"; then
     ok "COMMAND.COM GOTO"
 else
     fail "COMMAND.COM GOTO (expected 'GOTO_OK' and no 'SHOULD_NOT_APPEAR', got: $out)"
@@ -1867,7 +1881,7 @@ fi
 printf 'REM This is a comment\r\nECHO REM_SURVIVED\r\n' > "$KVBAT"
 out=$(run_dos CMD/COMMAND/COMMAND.COM /C 'C:\CMD\COMMAND\KVTEST.BAT') || true
 rm -f "$KVBAT"
-if echo "$out" | grep -q "REM_SURVIVED"; then
+if grep -q "REM_SURVIVED" <<<"$out"; then
     ok "COMMAND.COM REM"
 else
     fail "COMMAND.COM REM (expected 'REM_SURVIVED', got: $out)"
@@ -1877,7 +1891,7 @@ printf 'dummy\r\n' > "$KVTXT"
 printf 'IF EXIST C:\CMD\COMMAND\KVTST.TXT ECHO IF_EXIST_OK\r\n' > "$KVBAT"
 out=$(run_dos CMD/COMMAND/COMMAND.COM /C 'C:\CMD\COMMAND\KVTEST.BAT') || true
 rm -f "$KVBAT" "$KVTXT"
-if echo "$out" | grep -q "IF_EXIST_OK"; then
+if grep -q "IF_EXIST_OK" <<<"$out"; then
     ok "COMMAND.COM IF EXIST"
 else
     fail "COMMAND.COM IF EXIST (expected 'IF_EXIST_OK', got: $out)"
@@ -1886,7 +1900,7 @@ fi
 printf 'IF NOT EXIST C:\CMD\COMMAND\NOSUCH.TXT ECHO IF_NOT_EXIST_OK\r\n' > "$KVBAT"
 out=$(run_dos CMD/COMMAND/COMMAND.COM /C 'C:\CMD\COMMAND\KVTEST.BAT') || true
 rm -f "$KVBAT"
-if echo "$out" | grep -q "IF_NOT_EXIST_OK"; then
+if grep -q "IF_NOT_EXIST_OK" <<<"$out"; then
     ok "COMMAND.COM IF NOT EXIST"
 else
     fail "COMMAND.COM IF NOT EXIST (expected 'IF_NOT_EXIST_OK', got: $out)"
@@ -1895,7 +1909,7 @@ fi
 printf 'IF HELLO==HELLO ECHO IF_EQUAL_OK\r\n' > "$KVBAT"
 out=$(run_dos CMD/COMMAND/COMMAND.COM /C 'C:\CMD\COMMAND\KVTEST.BAT') || true
 rm -f "$KVBAT"
-if echo "$out" | grep -q "IF_EQUAL_OK"; then
+if grep -q "IF_EQUAL_OK" <<<"$out"; then
     ok "COMMAND.COM IF string==string"
 else
     fail "COMMAND.COM IF string==string (expected 'IF_EQUAL_OK', got: $out)"
@@ -1904,7 +1918,7 @@ fi
 printf 'IF NOT HELLO==WORLD ECHO IF_NOT_EQUAL_OK\r\n' > "$KVBAT"
 out=$(run_dos CMD/COMMAND/COMMAND.COM /C 'C:\CMD\COMMAND\KVTEST.BAT') || true
 rm -f "$KVBAT"
-if echo "$out" | grep -q "IF_NOT_EQUAL_OK"; then
+if grep -q "IF_NOT_EQUAL_OK" <<<"$out"; then
     ok "COMMAND.COM IF NOT string==string"
 else
     fail "COMMAND.COM IF NOT string==string (expected 'IF_NOT_EQUAL_OK', got: $out)"
@@ -1914,7 +1928,7 @@ printf 'ECHO CALL_SUB_OK\r\n' > "$KVSUB"
 printf 'CALL C:\CMD\COMMAND\KVSUB.BAT\r\nECHO CALL_RETURNED\r\n' > "$KVBAT"
 out=$(run_dos CMD/COMMAND/COMMAND.COM /C 'C:\CMD\COMMAND\KVTEST.BAT') || true
 rm -f "$KVBAT" "$KVSUB"
-if echo "$out" | grep -q "CALL_SUB_OK" && echo "$out" | grep -q "CALL_RETURNED"; then
+if grep -q "CALL_SUB_OK" <<<"$out" && grep -q "CALL_RETURNED" <<<"$out"; then
     ok "COMMAND.COM CALL"
 else
     fail "COMMAND.COM CALL (expected 'CALL_SUB_OK' and 'CALL_RETURNED', got: $out)"
@@ -1923,7 +1937,7 @@ fi
 printf 'SHIFT\r\nECHO SHIFT_ARG1=%%1\r\n' > "$KVBAT"
 out=$(run_dos CMD/COMMAND/COMMAND.COM /C 'C:\CMD\COMMAND\KVTEST.BAT FIRST SECOND') || true
 rm -f "$KVBAT"
-if echo "$out" | grep -q "SHIFT_ARG1=SECOND"; then
+if grep -q "SHIFT_ARG1=SECOND" <<<"$out"; then
     ok "COMMAND.COM SHIFT"
 else
     fail "COMMAND.COM SHIFT (expected 'SHIFT_ARG1=SECOND' after shift, got: $out)"
@@ -1932,7 +1946,7 @@ fi
 printf 'FOR %%%%F IN (AAA BBB CCC) DO ECHO FOR_GOT_%%%%F\r\n' > "$KVBAT"
 out=$(run_dos CMD/COMMAND/COMMAND.COM /C 'C:\CMD\COMMAND\KVTEST.BAT') || true
 rm -f "$KVBAT"
-if echo "$out" | grep -q "FOR_GOT_AAA" && echo "$out" | grep -q "FOR_GOT_BBB" && echo "$out" | grep -q "FOR_GOT_CCC"; then
+if grep -q "FOR_GOT_AAA" <<<"$out" && grep -q "FOR_GOT_BBB" <<<"$out" && grep -q "FOR_GOT_CCC" <<<"$out"; then
     ok "COMMAND.COM FOR (loop iterates all items)"
 else
     fail "COMMAND.COM FOR (expected FOR_GOT_AAA/BBB/CCC, got: $out)"
@@ -1941,7 +1955,7 @@ fi
 printf 'ECHO.\r\nECHO ECHO_DOT_OK\r\n' > "$KVBAT"
 out=$(run_dos CMD/COMMAND/COMMAND.COM /C 'C:\CMD\COMMAND\KVTEST.BAT') || true
 rm -f "$KVBAT"
-if echo "$out" | grep -q "ECHO_DOT_OK"; then
+if grep -q "ECHO_DOT_OK" <<<"$out"; then
     ok "COMMAND.COM ECHO. (blank line)"
 else
     fail "COMMAND.COM ECHO. (expected 'ECHO_DOT_OK', got: $out)"
@@ -1950,7 +1964,7 @@ fi
 printf '@ECHO OFF\r\nECHO ECHO_OFF_OK\r\nECHO ON\r\nECHO ECHO_ON_OK\r\n' > "$KVBAT"
 out=$(run_dos CMD/COMMAND/COMMAND.COM /C 'C:\CMD\COMMAND\KVTEST.BAT') || true
 rm -f "$KVBAT"
-if echo "$out" | grep -q "ECHO_OFF_OK" && echo "$out" | grep -q "ECHO_ON_OK"; then
+if grep -q "ECHO_OFF_OK" <<<"$out" && grep -q "ECHO_ON_OK" <<<"$out"; then
     ok "COMMAND.COM ECHO OFF/ON"
 else
     fail "COMMAND.COM ECHO OFF/ON (expected 'ECHO_OFF_OK' and 'ECHO_ON_OK', got: $out)"
@@ -1959,7 +1973,7 @@ fi
 printf 'BREAK ON\r\nBREAK\r\nBREAK OFF\r\nBREAK\r\n' > "$KVBAT"
 out=$(run_dos CMD/COMMAND/COMMAND.COM /C 'C:\CMD\COMMAND\KVTEST.BAT') || true
 rm -f "$KVBAT"
-if echo "$out" | grep -qi "BREAK is on" && echo "$out" | grep -qi "BREAK is off"; then
+if grep -qi "BREAK is on" <<<"$out" && grep -qi "BREAK is off" <<<"$out"; then
     ok "COMMAND.COM BREAK ON/OFF toggle"
 else
     fail "COMMAND.COM BREAK ON/OFF (expected both states, got: $out)"
@@ -1968,7 +1982,7 @@ fi
 printf 'VERIFY ON\r\nVERIFY\r\nVERIFY OFF\r\nVERIFY\r\n' > "$KVBAT"
 out=$(run_dos CMD/COMMAND/COMMAND.COM /C 'C:\CMD\COMMAND\KVTEST.BAT') || true
 rm -f "$KVBAT"
-if echo "$out" | grep -qi "VERIFY is on" && echo "$out" | grep -qi "VERIFY is off"; then
+if grep -qi "VERIFY is on" <<<"$out" && grep -qi "VERIFY is off" <<<"$out"; then
     ok "COMMAND.COM VERIFY ON/OFF toggle"
 else
     fail "COMMAND.COM VERIFY ON/OFF (expected both states, got: $out)"
@@ -1977,7 +1991,7 @@ fi
 printf 'PATH A:\DOS\r\nPATH\r\nPATH ;\r\nPATH\r\n' > "$KVBAT"
 out=$(run_dos CMD/COMMAND/COMMAND.COM /C 'C:\CMD\COMMAND\KVTEST.BAT') || true
 rm -f "$KVBAT"
-if echo "$out" | grep -qi "A:\\\\DOS" && echo "$out" | grep -qi "No Path\|PATH=;"; then
+if grep -qi "A:\\\\DOS" <<<"$out" && grep -qi "No Path\|PATH=;" <<<"$out"; then
     ok "COMMAND.COM PATH set and clear"
 else
     fail "COMMAND.COM PATH set/clear (expected A:\\DOS and 'No Path', got: $out)"
@@ -1987,20 +2001,20 @@ printf '@ECHO OFF\r\nSET SETVAR=TESTVAL\r\nSET\r\nECHO SET_BEFORE_REMOVE_DONE\r\
 out=$(run_dos CMD/COMMAND/COMMAND.COM /C 'C:\CMD\COMMAND\KVTEST.BAT') || true
 rm -f "$KVBAT"
 if [[ $(echo "$out" | grep -c '^SETVAR=TESTVAL') -eq 1 ]] \
-    && echo "$out" | grep -q '^SET_REMOVE_DONE'; then
+    && grep -q '^SET_REMOVE_DONE' <<<"$out"; then
     ok "COMMAND.COM SET assign, query, and remove"
 else
     fail "COMMAND.COM SET state transition (expected one value before removal, got: $out)"
 fi
 
 out=$(run_dos_all_output CMD/COMMAND/COMMAND.COM /C 'SET BAD') || true
-if echo "$out" | grep -qi '^Syntax error'; then
+if grep -qi '^Syntax error' <<<"$out"; then
     ok "COMMAND.COM SET missing equals sign (exact syntax rejection)"
 else
     fail "COMMAND.COM SET missing equals sign (expected syntax error, got: $out)"
 fi
 out=$(run_dos_all_output CMD/COMMAND/COMMAND.COM /C 'SET BAD=A=B') || true
-if echo "$out" | grep -qi '^Syntax error'; then
+if grep -qi '^Syntax error' <<<"$out"; then
     ok "COMMAND.COM SET second equals sign (exact syntax rejection)"
 else
     fail "COMMAND.COM SET second equals sign (expected syntax error, got: $out)"
@@ -2010,7 +2024,7 @@ printf 'COPY_TEST_DATA\r\n' > "$KVTXT"
 printf 'COPY C:\CMD\COMMAND\KVTST.TXT C:\CMD\COMMAND\KVTST2.TXT\r\nTYPE C:\CMD\COMMAND\KVTST2.TXT\r\n' > "$KVBAT"
 out=$(run_dos CMD/COMMAND/COMMAND.COM /C 'C:\CMD\COMMAND\KVTEST.BAT') || true
 rm -f "$KVBAT" "$KVTXT" "$SRC/CMD/COMMAND/KVTST2.TXT"
-if echo "$out" | grep -q "COPY_TEST_DATA"; then
+if grep -q "COPY_TEST_DATA" <<<"$out"; then
     ok "COMMAND.COM COPY"
 else
     fail "COMMAND.COM COPY (expected copied content in dest, got: $out)"
@@ -2020,7 +2034,7 @@ printf 'COPYV_TEST_DATA\r\n' > "$KVTXT"
 printf 'COPY /V C:\CMD\COMMAND\KVTST.TXT C:\CMD\COMMAND\KVTST2.TXT\r\nTYPE C:\CMD\COMMAND\KVTST2.TXT\r\n' > "$KVBAT"
 out=$(run_dos CMD/COMMAND/COMMAND.COM /C 'C:\CMD\COMMAND\KVTEST.BAT') || true
 rm -f "$KVBAT" "$KVTXT" "$SRC/CMD/COMMAND/KVTST2.TXT"
-if echo "$out" | grep -q "COPYV_TEST_DATA"; then
+if grep -q "COPYV_TEST_DATA" <<<"$out"; then
     ok "COMMAND.COM COPY /V"
 else
     fail "COMMAND.COM COPY /V (expected copied content in dest, got: $out)"
@@ -2030,7 +2044,7 @@ printf 'REN_TEST_DATA\r\n' > "$KVTXT"
 printf 'REN C:\CMD\COMMAND\KVTST.TXT KVREN.TXT\r\nTYPE C:\CMD\COMMAND\KVREN.TXT\r\n' > "$KVBAT"
 out=$(run_dos CMD/COMMAND/COMMAND.COM /C 'C:\CMD\COMMAND\KVTEST.BAT') || true
 rm -f "$KVBAT" "$KVTXT" "$SRC/CMD/COMMAND/KVREN.TXT"
-if echo "$out" | grep -q "REN_TEST_DATA"; then
+if grep -q "REN_TEST_DATA" <<<"$out"; then
     ok "COMMAND.COM REN"
 else
     fail "COMMAND.COM REN (expected renamed file content, got: $out)"
@@ -2040,20 +2054,20 @@ printf 'RENAME_TEST_DATA\r\n' > "$KVTXT"
 printf 'RENAME C:\CMD\COMMAND\KVTST.TXT KVREN.TXT\r\nTYPE C:\CMD\COMMAND\KVREN.TXT\r\n' > "$KVBAT"
 out=$(run_dos CMD/COMMAND/COMMAND.COM /C 'C:\CMD\COMMAND\KVTEST.BAT') || true
 rm -f "$KVBAT" "$KVTXT" "$SRC/CMD/COMMAND/KVREN.TXT"
-if echo "$out" | grep -q "RENAME_TEST_DATA"; then
+if grep -q "RENAME_TEST_DATA" <<<"$out"; then
     ok "COMMAND.COM RENAME (long synonym mutates the file namespace)"
 else
     fail "COMMAND.COM RENAME (expected renamed file content, got: $out)"
 fi
 
 out=$(run_dos_all_output CMD/COMMAND/COMMAND.COM /C 'REN C:\NOFILE.TXT X.TXT') || true
-if echo "$out" | grep -q '^Path not found'; then
+if grep -q '^Path not found' <<<"$out"; then
     ok "COMMAND.COM REN missing source (exact path diagnostic)"
 else
     fail "COMMAND.COM REN missing source (expected Path not found, got: $out)"
 fi
 out=$(run_dos_all_output CMD/COMMAND/COMMAND.COM /C 'REN C:\NOFILE.TXT X.TXT EXTRA') || true
-if echo "$out" | grep -q '^Parse Error 1'; then
+if grep -q '^Parse Error 1' <<<"$out"; then
     ok "COMMAND.COM REN excess operand (exact parser rejection)"
 else
     fail "COMMAND.COM REN excess operand (expected Parse Error 1, got: $out)"
@@ -2063,7 +2077,7 @@ printf 'DEL_TEST_DATA\r\n' > "$KVTXT"
 printf 'DEL C:\CMD\COMMAND\KVTST.TXT\r\nIF NOT EXIST C:\CMD\COMMAND\KVTST.TXT ECHO DEL_OK\r\n' > "$KVBAT"
 out=$(run_dos CMD/COMMAND/COMMAND.COM /C 'C:\CMD\COMMAND\KVTEST.BAT') || true
 rm -f "$KVBAT" "$KVTXT"
-if echo "$out" | grep -q "DEL_OK"; then
+if grep -q "DEL_OK" <<<"$out"; then
     ok "COMMAND.COM DEL"
 else
     fail "COMMAND.COM DEL (expected 'DEL_OK', got: $out)"
@@ -2073,7 +2087,7 @@ printf 'ERASE_TEST_DATA\r\n' > "$KVTXT"
 printf 'ERASE C:\CMD\COMMAND\KVTST.TXT\r\nIF NOT EXIST C:\CMD\COMMAND\KVTST.TXT ECHO ERASE_OK\r\n' > "$KVBAT"
 out=$(run_dos CMD/COMMAND/COMMAND.COM /C 'C:\CMD\COMMAND\KVTEST.BAT') || true
 rm -f "$KVBAT" "$KVTXT"
-if echo "$out" | grep -q "ERASE_OK"; then
+if grep -q "ERASE_OK" <<<"$out"; then
     ok "COMMAND.COM ERASE (DEL synonym)"
 else
     fail "COMMAND.COM ERASE (expected 'ERASE_OK', got: $out)"
@@ -2084,33 +2098,33 @@ printf 'W2\r\n' > "$SRC/CMD/COMMAND/KVW2.DEL"
 printf 'DEL C:\CMD\COMMAND\*.DEL\r\nIF NOT EXIST C:\CMD\COMMAND\KVW1.DEL IF NOT EXIST C:\CMD\COMMAND\KVW2.DEL ECHO DEL_WILD_OK\r\n' > "$KVBAT"
 out=$(run_dos CMD/COMMAND/COMMAND.COM /C 'C:\CMD\COMMAND\KVTEST.BAT') || true
 rm -f "$KVBAT" "$SRC/CMD/COMMAND/KVW1.DEL" "$SRC/CMD/COMMAND/KVW2.DEL"
-if echo "$out" | grep -q "DEL_WILD_OK"; then
+if grep -q "DEL_WILD_OK" <<<"$out"; then
     ok "COMMAND.COM DEL wildcard"
 else
     fail "COMMAND.COM DEL wildcard (expected 'DEL_WILD_OK', got: $out)"
 fi
 
 out=$(run_dos_all_output CMD/COMMAND/COMMAND.COM /C 'DEL C:\NOFILE.TXT /P /P') || true
-if echo "$out" | grep -q '^Parse Error 1'; then
+if grep -q '^Parse Error 1' <<<"$out"; then
     ok "COMMAND.COM DEL duplicate /P (rejected by parser)"
 else
     fail "COMMAND.COM DEL duplicate /P (expected Parse Error 1, got: $out)"
 fi
 out=$(run_dos_all_output CMD/COMMAND/COMMAND.COM /C 'ERASE C:\NOFILE.TXT /Z') || true
-if echo "$out" | grep -q '^Parse Error 3'; then
+if grep -q '^Parse Error 3' <<<"$out"; then
     ok "COMMAND.COM ERASE unknown switch (rejected by parser)"
 else
     fail "COMMAND.COM ERASE unknown switch (expected Parse Error 3, got: $out)"
 fi
 
 out=$(run_dos_all_output CMD/COMMAND/COMMAND.COM /C 'COPY /V /V C:\NOFILE C:\X') || true
-if echo "$out" | grep -q '^Parse Error 3'; then
+if grep -q '^Parse Error 3' <<<"$out"; then
     ok "COMMAND.COM COPY duplicate /V (rejected by parser)"
 else
     fail "COMMAND.COM COPY duplicate /V (expected Parse Error 3, got: $out)"
 fi
 out=$(run_dos_all_output CMD/COMMAND/COMMAND.COM /C 'COPY /Z C:\NOFILE C:\X') || true
-if echo "$out" | grep -q '^Parse Error 3'; then
+if grep -q '^Parse Error 3' <<<"$out"; then
     ok "COMMAND.COM COPY unknown switch (rejected by parser)"
 else
     fail "COMMAND.COM COPY unknown switch (expected Parse Error 3, got: $out)"
@@ -2120,7 +2134,7 @@ KVTDIR="$SRC/CMD/COMMAND/KVTDIR"
 printf 'MD C:\CMD\COMMAND\KVTDIR\r\nIF EXIST C:\CMD\COMMAND\KVTDIR\ ECHO MD_OK\r\nRD C:\CMD\COMMAND\KVTDIR\r\nIF NOT EXIST C:\CMD\COMMAND\KVTDIR\ ECHO RD_OK\r\n' > "$KVBAT"
 out=$(run_dos CMD/COMMAND/COMMAND.COM /C 'C:\CMD\COMMAND\KVTEST.BAT') || true
 rm -f "$KVBAT"; rmdir "$KVTDIR" 2>/dev/null || true
-if echo "$out" | grep -q "MD_OK" && echo "$out" | grep -q "RD_OK"; then
+if grep -q "MD_OK" <<<"$out" && grep -q "RD_OK" <<<"$out"; then
     ok "COMMAND.COM MD + RD"
 else
     fail "COMMAND.COM MD + RD (expected 'MD_OK' and 'RD_OK', got: $out)"
@@ -2130,7 +2144,7 @@ KVTDIR="$SRC/CMD/COMMAND/KVTDIR"
 printf 'MKDIR C:\CMD\COMMAND\KVTDIR\r\nIF EXIST C:\CMD\COMMAND\KVTDIR\ ECHO MKDIR_OK\r\nRMDIR C:\CMD\COMMAND\KVTDIR\r\nIF NOT EXIST C:\CMD\COMMAND\KVTDIR\ ECHO RMDIR_OK\r\n' > "$KVBAT"
 out=$(run_dos CMD/COMMAND/COMMAND.COM /C 'C:\CMD\COMMAND\KVTEST.BAT') || true
 rm -f "$KVBAT"; rmdir "$KVTDIR" 2>/dev/null || true
-if echo "$out" | grep -q "MKDIR_OK" && echo "$out" | grep -q "RMDIR_OK"; then
+if grep -q "MKDIR_OK" <<<"$out" && grep -q "RMDIR_OK" <<<"$out"; then
     ok "COMMAND.COM MKDIR + RMDIR (long synonyms mutate directories)"
 else
     fail "COMMAND.COM MKDIR + RMDIR (expected both markers, got: $out)"
@@ -2143,7 +2157,7 @@ printf '@ECHO OFF\r\nMD C:\CMD\COMMAND\KVNONEMP\r\nRD C:\CMD\COMMAND\KVNONEMP\r\
 out=$(run_dos_all_output CMD/COMMAND/COMMAND.COM /C 'C:\CMD\COMMAND\KVTEST.BAT') || true
 rm -f "$KVBAT" "$KVNDIR/KEEP.TXT"; rmdir "$KVNDIR" 2>/dev/null || true
 if [[ $(echo "$out" | grep -c '^General failure - C:\\CMD\\COMMAND\\KVNONEMP') -eq 2 ]] \
-    && echo "$out" | grep -q '^DIRECTORY_STATE_PRESERVED'; then
+    && grep -q '^DIRECTORY_STATE_PRESERVED' <<<"$out"; then
     ok "COMMAND.COM MD existing + RD non-empty (state preserved)"
 else
     fail "COMMAND.COM MD/RD rejection preservation (got: $out)"
@@ -2153,7 +2167,7 @@ for spec in \
     'MD C:\X C:\Y' \
     'RD C:\X C:\Y'; do
     out=$(run_dos_all_output CMD/COMMAND/COMMAND.COM /C "$spec") || true
-    if echo "$out" | grep -q '^Parse Error 1'; then
+    if grep -q '^Parse Error 1' <<<"$out"; then
         ok "COMMAND.COM ${spec%% *} excess operand (exact parser rejection)"
     else
         fail "COMMAND.COM ${spec%% *} excess operand (expected Parse Error 1, got: $out)"
@@ -2164,7 +2178,7 @@ KVNDIR="$SRC/CMD/COMMAND/KVNEST"
 printf 'MD C:\CMD\COMMAND\KVNEST\r\nMD C:\CMD\COMMAND\KVNEST\SUB\r\nIF EXIST C:\CMD\COMMAND\KVNEST\SUB\ ECHO MD_NESTED_OK\r\n' > "$KVBAT"
 out=$(run_dos CMD/COMMAND/COMMAND.COM /C 'C:\CMD\COMMAND\KVTEST.BAT') || true
 rm -f "$KVBAT"; rm -rf "$KVNDIR" 2>/dev/null || true
-if echo "$out" | grep -q "MD_NESTED_OK"; then
+if grep -q "MD_NESTED_OK" <<<"$out"; then
     ok "COMMAND.COM MD nested"
 else
     fail "COMMAND.COM MD nested (expected 'MD_NESTED_OK', got: $out)"
@@ -2173,7 +2187,7 @@ fi
 printf '@ECHO OFF\r\nIF ERRORLEVEL 0 ECHO ERRORLEVEL_GE0_OK\r\nIF ERRORLEVEL 1 ECHO ERRORLEVEL_GE1_WRONG\r\n' > "$KVBAT"
 out=$(run_dos CMD/COMMAND/COMMAND.COM /C 'C:\CMD\COMMAND\KVTEST.BAT') || true
 rm -f "$KVBAT"
-if echo "$out" | grep -q "ERRORLEVEL_GE0_OK" && ! echo "$out" | grep -q "ERRORLEVEL_GE1_WRONG"; then
+if grep -q "ERRORLEVEL_GE0_OK" <<<"$out" && ! grep -q "ERRORLEVEL_GE1_WRONG" <<<"$out"; then
     ok "COMMAND.COM IF ERRORLEVEL (0 >= 0 true, 0 >= 1 false)"
 else
     fail "COMMAND.COM IF ERRORLEVEL (expected GE0_OK only, got: $out)"
@@ -2182,7 +2196,7 @@ fi
 printf '@ECHO OFF\r\nIF NOT ERRORLEVEL 1 ECHO NOT_GE1_OK\r\nIF NOT ERRORLEVEL 0 ECHO NOT_GE0_WRONG\r\n' > "$KVBAT"
 out=$(run_dos CMD/COMMAND/COMMAND.COM /C 'C:\CMD\COMMAND\KVTEST.BAT') || true
 rm -f "$KVBAT"
-if echo "$out" | grep -q "NOT_GE1_OK" && ! echo "$out" | grep -q "NOT_GE0_WRONG"; then
+if grep -q "NOT_GE1_OK" <<<"$out" && ! grep -q "NOT_GE0_WRONG" <<<"$out"; then
     ok "COMMAND.COM IF NOT ERRORLEVEL (NOT 0>=1 true, NOT 0>=0 false)"
 else
     fail "COMMAND.COM IF NOT ERRORLEVEL (expected NOT_GE1_OK only, got: $out)"
@@ -2191,7 +2205,7 @@ fi
 printf '@ECHO OFF\r\nCD C:\\CMD\\EDLIN\r\nCD\r\n' > "$KVBAT"
 out=$(run_dos CMD/COMMAND/COMMAND.COM /C 'C:\CMD\COMMAND\KVTEST.BAT') || true
 rm -f "$KVBAT"
-if echo "$out" | grep -qi 'C:\\CMD\\EDLIN'; then
+if grep -qi 'C:\\CMD\\EDLIN' <<<"$out"; then
     ok "COMMAND.COM CD (change and verify directory)"
 else
     fail "COMMAND.COM CD (expected 'C:\CMD\EDLIN' in output, got: $out)"
@@ -2200,14 +2214,14 @@ fi
 printf '@ECHO OFF\r\nCD C:\\CMD\\EDLIN\r\nCD C:\\NO-SUCH-DIR\r\nCD\r\n' > "$KVBAT"
 out=$(run_dos_all_output CMD/COMMAND/COMMAND.COM /C 'C:\CMD\COMMAND\KVTEST.BAT') || true
 rm -f "$KVBAT"
-if echo "$out" | grep -q '^Invalid directory' \
-    && echo "$out" | grep -qi '^C:\\CMD\\EDLIN'; then
+if grep -q '^Invalid directory' <<<"$out" \
+    && grep -qi '^C:\\CMD\\EDLIN' <<<"$out"; then
     ok "COMMAND.COM CD missing path (current directory preserved)"
 else
     fail "COMMAND.COM CD missing path preservation (got: $out)"
 fi
 out=$(run_dos_all_output CMD/COMMAND/COMMAND.COM /C 'CD C:\CMD\COMMAND EXTRA') || true
-if echo "$out" | grep -q '^Parse Error 1'; then
+if grep -q '^Parse Error 1' <<<"$out"; then
     ok "COMMAND.COM CD excess operand (exact parser rejection)"
 else
     fail "COMMAND.COM CD excess operand (expected Parse Error 1, got: $out)"
@@ -2216,7 +2230,7 @@ fi
 printf '@ECHO OFF\r\nCHDIR C:\\CMD\\EDLIN\r\nCHDIR\r\n' > "$KVBAT"
 out=$(run_dos CMD/COMMAND/COMMAND.COM /C 'C:\CMD\COMMAND\KVTEST.BAT') || true
 rm -f "$KVBAT"
-if echo "$out" | grep -qi 'C:\\CMD\\EDLIN'; then
+if grep -qi 'C:\\CMD\\EDLIN' <<<"$out"; then
     ok "COMMAND.COM CHDIR (long synonym changes and reports directory)"
 else
     fail "COMMAND.COM CHDIR (expected C:\CMD\EDLIN, got: $out)"
@@ -2225,39 +2239,39 @@ fi
 printf '@ECHO OFF\r\nPROMPT TESTPROMPT$G\r\nSET\r\n' > "$KVBAT"
 out=$(run_dos CMD/COMMAND/COMMAND.COM /C 'C:\CMD\COMMAND\KVTEST.BAT') || true
 rm -f "$KVBAT"
-if echo "$out" | grep -q "PROMPT=TESTPROMPT"; then
+if grep -q "PROMPT=TESTPROMPT" <<<"$out"; then
     ok "COMMAND.COM PROMPT (set and verify)"
 else
     fail "COMMAND.COM PROMPT (expected 'PROMPT=TESTPROMPT' in SET output, got: $out)"
 fi
 
 out=$(run_dos CMD/COMMAND/COMMAND.COM /C 'TRUENAME C:\SETENV.BAT') || true
-if echo "$out" | grep -qi 'C:\\SETENV.BAT'; then
+if grep -qi 'C:\\SETENV.BAT' <<<"$out"; then
     ok "COMMAND.COM TRUENAME (resolve path)"
 else
     fail "COMMAND.COM TRUENAME (expected 'C:\SETENV.BAT', got: $out)"
 fi
 
 out=$(run_dos_all_output CMD/COMMAND/COMMAND.COM /C 'TYPE C:\NOFILE.TXT') || true
-if echo "$out" | grep -q '^File not found - C:\\NOFILE.TXT'; then
+if grep -q '^File not found - C:\\NOFILE.TXT' <<<"$out"; then
     ok "COMMAND.COM TYPE missing file (exact diagnostic)"
 else
     fail "COMMAND.COM TYPE missing file (got: $out)"
 fi
 out=$(run_dos_all_output CMD/COMMAND/COMMAND.COM /C 'TYPE C:\SETENV.BAT C:\SETENV.BAT') || true
-if echo "$out" | grep -q '^Parse Error 1'; then
+if grep -q '^Parse Error 1' <<<"$out"; then
     ok "COMMAND.COM TYPE excess operand (exact parser rejection)"
 else
     fail "COMMAND.COM TYPE excess operand (got: $out)"
 fi
 out=$(run_dos_all_output CMD/COMMAND/COMMAND.COM /C 'VOL Z:') || true
-if echo "$out" | grep -q '^Invalid drive specification'; then
+if grep -q '^Invalid drive specification' <<<"$out"; then
     ok "COMMAND.COM VOL unavailable drive (exact diagnostic)"
 else
     fail "COMMAND.COM VOL unavailable drive (got: $out)"
 fi
 out=$(run_dos_all_output CMD/COMMAND/COMMAND.COM /C 'VOL C: D:') || true
-if echo "$out" | grep -q '^Parse Error 1'; then
+if grep -q '^Parse Error 1' <<<"$out"; then
     ok "COMMAND.COM VOL excess drive (exact parser rejection)"
 else
     fail "COMMAND.COM VOL excess drive (got: $out)"
@@ -2266,7 +2280,7 @@ fi
 printf '@ECHO OFF\r\nSET SV1=A1\r\nPROMPT P1$G\r\nSET SV2=A2\r\nPROMPT P2$G\r\nSET SV3=A3\r\nPROMPT P3$G\r\nSET SV4=A4\r\nPROMPT P4$G\r\nSET SV5=A5\r\nPROMPT P5$G\r\nSET SV6=A6\r\nPROMPT P6$G\r\nSET SV7=A7\r\nPROMPT P7$G\r\nSET SV8=A8\r\nPROMPT P8$G\r\nSET SV9=A9\r\nPROMPT P9$G\r\nSET SV10=A10\r\nPROMPT P10$G\r\nECHO STRESS_DONE\r\n' > "$KVBAT"
 out=$(run_dos CMD/COMMAND/COMMAND.COM /C 'C:\CMD\COMMAND\KVTEST.BAT') || true
 rm -f "$KVBAT"
-if echo "$out" | grep -q "STRESS_DONE"; then
+if grep -q "STRESS_DONE" <<<"$out"; then
     ok "COMMAND.COM SET/PROMPT stress (10 alternating calls, no hang)"
 else
     fail "COMMAND.COM SET/PROMPT stress (expected STRESS_DONE, got: $out)"
@@ -2275,7 +2289,7 @@ fi
 printf '@ECHO OFF\r\nPAUSE\r\nECHO PAUSE_DONE\r\n' > "$KVBAT"
 out=$(echo "x" | timeout 30 "$BIN/dos-run" "$SRC/CMD/COMMAND/COMMAND.COM" /C 'C:\CMD\COMMAND\KVTEST.BAT' 2>/dev/null) || true
 rm -f "$KVBAT"
-if echo "$out" | grep -q "Press any key" && echo "$out" | grep -q "PAUSE_DONE"; then
+if grep -q "Press any key" <<<"$out" && grep -q "PAUSE_DONE" <<<"$out"; then
     ok "COMMAND.COM PAUSE (displayed prompt, continued after piped keystroke)"
 else
     fail "COMMAND.COM PAUSE (expected 'Press any key' + PAUSE_DONE, got: $out)"
@@ -2284,7 +2298,7 @@ fi
 printf '@ECHO OFF\r\nDATE\r\nECHO DATE_DONE\r\n' > "$KVBAT"
 out=$(echo "" | timeout 30 "$BIN/dos-run" "$SRC/CMD/COMMAND/COMMAND.COM" /C 'C:\CMD\COMMAND\KVTEST.BAT' 2>/dev/null) || true
 rm -f "$KVBAT"
-if echo "$out" | grep -qi "Current date" && echo "$out" | grep -q "DATE_DONE"; then
+if grep -qi "Current date" <<<"$out" && grep -q "DATE_DONE" <<<"$out"; then
     ok "COMMAND.COM DATE (showed current date, accepted empty input)"
 else
     fail "COMMAND.COM DATE (expected 'Current date' + DATE_DONE, got: $out)"
@@ -2293,7 +2307,7 @@ fi
 printf '@ECHO OFF\r\nTIME\r\nECHO TIME_DONE\r\n' > "$KVBAT"
 out=$(echo "" | timeout 30 "$BIN/dos-run" "$SRC/CMD/COMMAND/COMMAND.COM" /C 'C:\CMD\COMMAND\KVTEST.BAT' 2>/dev/null) || true
 rm -f "$KVBAT"
-if echo "$out" | grep -qi "Current time" && echo "$out" | grep -q "TIME_DONE"; then
+if grep -qi "Current time" <<<"$out" && grep -q "TIME_DONE" <<<"$out"; then
     ok "COMMAND.COM TIME (showed current time, accepted empty input)"
 else
     fail "COMMAND.COM TIME (expected 'Current time' + TIME_DONE, got: $out)"
@@ -2304,7 +2318,7 @@ printf 'PART_TWO\r\n' > "$SRC/CMD/COMMAND/KVCAT2.TXT"
 printf '@ECHO OFF\r\nCOPY /B C:\CMD\COMMAND\KVCAT1.TXT+C:\CMD\COMMAND\KVCAT2.TXT C:\CMD\COMMAND\KVCAT3.TXT\r\nTYPE C:\CMD\COMMAND\KVCAT3.TXT\r\n' > "$KVBAT"
 out=$(run_dos CMD/COMMAND/COMMAND.COM /C 'C:\CMD\COMMAND\KVTEST.BAT') || true
 rm -f "$KVBAT" "$SRC/CMD/COMMAND/KVCAT1.TXT" "$SRC/CMD/COMMAND/KVCAT2.TXT" "$SRC/CMD/COMMAND/KVCAT3.TXT"
-if echo "$out" | grep -q "PART_ONE" && echo "$out" | grep -q "PART_TWO"; then
+if grep -q "PART_ONE" <<<"$out" && grep -q "PART_TWO" <<<"$out"; then
     ok "COMMAND.COM COPY a+b c (concatenation)"
 else
     fail "COMMAND.COM COPY a+b c (expected both PART_ONE and PART_TWO, got: $out)"
@@ -2344,7 +2358,7 @@ rm -f "$SRC/CMD/COMMAND/KVASCII.TXT" "$SRC/CMD/COMMAND/KVAOUT.TXT"
 
 printf 'SELF_COPY_PAYLOAD\r\n' > "$SRC/CMD/COMMAND/KVSELF.TXT"
 out=$(run_dos_all_output CMD/COMMAND/COMMAND.COM /C 'COPY C:\CMD\COMMAND\KVSELF.TXT C:\CMD\COMMAND\KVSELF.TXT') || true
-if echo "$out" | grep -q '^File cannot be copied onto itself' \
+if grep -q '^File cannot be copied onto itself' <<<"$out" \
     && [[ "$(cat "$SRC/CMD/COMMAND/KVSELF.TXT")" == $'SELF_COPY_PAYLOAD\r' ]]; then
     ok "COMMAND.COM COPY self-copy (rejected with exact payload preserved)"
 else
@@ -2354,7 +2368,7 @@ rm -f "$SRC/CMD/COMMAND/KVSELF.TXT"
 
 printf 'PREEXISTING_DESTINATION\r\n' > "$SRC/CMD/COMMAND/KVPRES.TXT"
 out=$(run_dos_all_output CMD/COMMAND/COMMAND.COM /C 'COPY C:\CMD\COMMAND\NOFILE.TXT C:\CMD\COMMAND\KVPRES.TXT') || true
-if echo "$out" | grep -q '^File not found - C:\\CMD\\COMMAND\\NOFILE.TXT' \
+if grep -q '^File not found - C:\\CMD\\COMMAND\\NOFILE.TXT' <<<"$out" \
     && [[ "$(cat "$SRC/CMD/COMMAND/KVPRES.TXT")" == $'PREEXISTING_DESTINATION\r' ]]; then
     ok "COMMAND.COM COPY missing source (existing destination preserved)"
 else
@@ -2364,7 +2378,7 @@ rm -f "$SRC/CMD/COMMAND/KVPRES.TXT"
 
 printf 'CONCAT_FIRST_ONLY\r\n' > "$SRC/CMD/COMMAND/KVCFIRST.TXT"
 out=$(run_dos_all_output CMD/COMMAND/COMMAND.COM /C 'COPY /B C:\CMD\COMMAND\KVCFIRST.TXT+C:\CMD\COMMAND\NOFILE.TXT C:\CMD\COMMAND\KVCMISS.TXT') || true
-if echo "$out" | grep -q '^C:\\CMD\\COMMAND\\KVCFIRST.TXT' \
+if grep -q '^C:\\CMD\\COMMAND\\KVCFIRST.TXT' <<<"$out" \
     && [[ "$(cat "$SRC/CMD/COMMAND/KVCMISS.TXT")" == $'CONCAT_FIRST_ONLY\r' ]]; then
     ok "COMMAND.COM COPY concatenation skips a missing later source"
 else
@@ -2378,7 +2392,7 @@ printf 'WILDCARD_TWO\r\n' > "$SRC/CMD/COMMAND/KVW2.CPY"
 out=$(run_dos_all_output CMD/COMMAND/COMMAND.COM /C 'COPY C:\CMD\COMMAND\KVW?.CPY C:\CMD\COMMAND\KVWDEST') || true
 if [[ "$(cat "$SRC/CMD/COMMAND/KVWDEST/KVW1.CPY")" == $'WILDCARD_ONE\r' ]] \
     && [[ "$(cat "$SRC/CMD/COMMAND/KVWDEST/KVW2.CPY")" == $'WILDCARD_TWO\r' ]] \
-    && echo "$out" | grep -q '2 File(s) copied'; then
+    && grep -q '2 File(s) copied' <<<"$out"; then
     ok "COMMAND.COM COPY wildcard expansion (both exact payloads copied)"
 else
     fail "COMMAND.COM COPY wildcard expansion (got: $out)"
@@ -2407,13 +2421,13 @@ rm -f "$SRC/CMD/COMMAND/KVDMODE.BIN" "$SRC/CMD/COMMAND/KVDASCII.BIN" \
       "$SRC/CMD/COMMAND/KVSMODE.BIN" "$SRC/CMD/COMMAND/KVDBIN.BIN"
 
 out=$(run_dos_all_output CMD/COMMAND/COMMAND.COM /C 'COPY') || true
-if echo "$out" | grep -q '^Parse Error 2'; then
+if grep -q '^Parse Error 2' <<<"$out"; then
     ok "COMMAND.COM COPY missing source (exact parser rejection)"
 else
     fail "COMMAND.COM COPY missing source parser result (got: $out)"
 fi
 out=$(run_dos_all_output CMD/COMMAND/COMMAND.COM /C 'COPY C:\CMD\COMMAND\COMMAND.COM C:\X.TMP EXTRA') || true
-if echo "$out" | grep -q '^Parse Error 1'; then
+if grep -q '^Parse Error 1' <<<"$out"; then
     ok "COMMAND.COM COPY excess operand (exact parser rejection)"
 else
     fail "COMMAND.COM COPY excess operand parser result (got: $out)"
@@ -2422,7 +2436,7 @@ fi
 printf '@ECHO OFF\r\nVER\r\n' > "$KVBAT"
 out=$(run_dos CMD/COMMAND/COMMAND.COM /C 'C:\CMD\COMMAND\KVTEST.BAT') || true
 rm -f "$KVBAT"
-if echo "$out" | grep -qi "MS-DOS\|Version"; then
+if grep -qi "MS-DOS\|Version" <<<"$out"; then
     ok "COMMAND.COM parser boundary (argbuf >= 0x8000, jae unsigned compare)"
 else
     fail "COMMAND.COM parser boundary (VER failed — jge signed comparison regression?)"

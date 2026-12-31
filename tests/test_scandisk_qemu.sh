@@ -278,10 +278,9 @@ if [[ "$dup_payload" == 'duplicate two' && "$bad_payload" == 'invalid name' ]]; 
 else
     fail "name repairs did not preserve the renamed file payloads"
 fi
-if (mcopy -i "$TARGET" ::FILE0000.CHK - 2>/dev/null |
-        strings | grep -qx 'lost by invalid cluster') ||
-   (mcopy -i "$TARGET" ::FILE0001.CHK - 2>/dev/null |
-        strings | grep -qx 'lost by invalid cluster'); then
+if grep -qx 'lost by invalid cluster' <<<"$(
+        mcopy -i "$TARGET" ::FILE0000.CHK - 2>/dev/null | strings
+        mcopy -i "$TARGET" ::FILE0001.CHK - 2>/dev/null | strings)"; then
     ok "the chain orphaned by an invalid start is recovered byte-exactly"
 else
     fail "invalid-start repair did not recover the original chain"

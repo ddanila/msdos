@@ -80,10 +80,10 @@ for version in 31 unknown options; do
         grep -qi '^EMMINCLUDE=B000-B7FF$' <<<"$system_ini"
         grep -qi '^EMMINCLUDE=C800-CFFF$' <<<"$system_ini"
         grep -qi '^DEVICE=A:\\EMM386.EXE X=C800-CFFF NOEMS I=B000-B7FF$' <<<"$config"
-        mdir -b -i "$image" ::WINDOWS 2>/dev/null | grep -q 'SYSTEM.UMB'
+        grep -q 'SYSTEM.UMB' <<<"$(mdir -b -i "$image" ::WINDOWS 2>/dev/null)"
     else
         [[ "$current_hash" == "$original_hash" ]]
-        ! mdir -b -i "$image" ::WINDOWS 2>/dev/null | grep -q 'SYSTEM.UMB'
+        ! grep -q 'SYSTEM.UMB' <<<"$(mdir -b -i "$image" ::WINDOWS 2>/dev/null)"
     fi
 done
 

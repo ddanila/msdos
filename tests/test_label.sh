@@ -45,7 +45,7 @@ mformat -i "$TARGET_IMG" -f 1440 ::
 mlabel  -i "$TARGET_IMG" ::TESTLABEL
 
 prelabel=$(mlabel -i "$TARGET_IMG" -s :: 2>/dev/null || echo "")
-if ! echo "$prelabel" | grep -qi "TESTLABEL"; then
+if ! grep -qi "TESTLABEL" <<<"$prelabel"; then
     echo "ERROR: failed to pre-write label 'TESTLABEL' to target — got: '$prelabel'"
     exit 1
 fi
@@ -124,7 +124,7 @@ echo ""
 echo "--- LABEL post-QEMU image check ---"
 
 postlabel=$(mlabel -i "$TARGET_IMG" -s :: 2>/dev/null || echo "")
-if echo "$postlabel" | grep -qi "TESTLABEL"; then
+if grep -qi "TESTLABEL" <<<"$postlabel"; then
     fail "LABEL remove (label 'TESTLABEL' still present: '$postlabel')"
 else
     ok "LABEL remove (label cleared — mlabel output: '$postlabel')"
@@ -204,7 +204,7 @@ echo ""
 echo "--- LABEL set post-QEMU image check ---"
 
 postlabel2=$(mlabel -i "$TARGET_IMG" -s :: 2>/dev/null || echo "")
-if echo "$postlabel2" | grep -qi "NEWLABEL"; then
+if grep -qi "NEWLABEL" <<<"$postlabel2"; then
     ok "LABEL set (label 'NEWLABEL' written to B: — mlabel output: '$postlabel2')"
 else
     fail "LABEL set (expected 'NEWLABEL' on B:, got: '$postlabel2')"
