@@ -36,7 +36,7 @@ as wall time without a time-zone correction.
 
 Use backed-up, single-user test images. The extension requires 512-byte
 sectors and matching on-disk and kernel drive layouts. Do not combine it
-with redirected drives, write-behind disk caches, concurrent writers, other LFN
+with redirected drives, write-behind disk caches other than SMARTDRV, concurrent writers, other LFN
 providers or live media changes. The extension does not implement FAT32,
 Windows sharing semantics, arbitrary Unicode, or a long-name command
 interpreter. The translated short path still has to fit DOS path limits.
@@ -69,11 +69,11 @@ JOIN, critical errors, a full root directory, other code pages and the logical
 B: drive of a single-floppy machine.
 
 `make test-lfn-stress-qemu` runs random operations, also with SHARE and with
-SMARTDRV in write-through mode. The raw disk is compared with the expected tree
-after every operation, and every single write is treated as a possible power
-failure that must not lose a file. Some runs inject write errors. Do not use
-the write-behind mode of SMARTDRV (`SMARTDRV C+`): it corrupts disks, with or
-without this extension.
+SMARTDRV. The raw disk is compared with the expected tree after every operation,
+and every single write is treated as a possible power failure that must not lose
+a file. Some runs inject write errors. With SMARTDRV, also with delayed writes
+(`SMARTDRV C+`), only the final disk is compared. Delayed writes that have not
+reached the disk are lost in a power failure, with or without this extension.
 
 For the optional application test, provide a locally built release package.
 

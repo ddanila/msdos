@@ -11,9 +11,8 @@ every write to the disk (blklogwrites). The log is then replayed:
 
 With --faults some absolute disk writes of LFN.EXE fail. The operation must
 then report an error and leave the tree as it was, or succeed; only orphaned
-name slots may remain. With SMARTDRV (write-through) only the final disk and
-the results seen by the application are checked. Its write-behind mode
-corrupts disks without LFN.EXE too and is not used here.
+name slots may remain. With SMARTDRV, with and without delayed writes (C+),
+only the final disk and the results seen by the application are checked.
 """
 import argparse
 from concurrent.futures import ProcessPoolExecutor
@@ -362,8 +361,9 @@ def run(work, seed, count, fat12, driver, faults):
     (folder / 'OPS.BIN').write_bytes(script.code)
     assert len(script.code) < 0xc000, 'the script does not fit the DOS program'
     shutil.copy(FLOPPY, boot)
-    lines = ['@ECHO OFF', 'CTTY AUX', {'share': 'SHARE', 'smartdrv': 'SMARTDRV C /Q'}.get(driver, 'REM'), 'LFN.EXE', 'STRESS.COM',
-             'SMARTDRV /C' if driver == 'smartdrv' else 'REM', 'QEXIT.COM']
+    cached = driver in ('smartdrv', 'smartdrv-c+')
+    before = {'share': 'SHARE', 'smartdrv': 'SMARTDRV C /Q', 'smartdrv-c+': 'SMARTDRV C+ /Q'}.get(driver, 'REM')
+    lines = ['@ECHO OFF', 'CTTY AUX', before, 'LFN.EXE', 'STRESS.COM', 'SMARTDRV /C' if cached else 'REM', 'QEXIT.COM']
     (folder / 'AUTOEXEC.BAT').write_bytes('\r\n'.join(lines + ['']).encode())
     subprocess.run(['mcopy', '-o', '-i', boot, LFN, work / 'STRESS.COM', work / 'QEXIT.COM', folder / 'OPS.BIN',
                     folder / 'AUTOEXEC.BAT', '::'], check=True)
@@ -399,7 +399,7 @@ def run(work, seed, count, fat12, driver, faults):
             break
         tree = step['after']
         wanted.append(step)
-    if driver == 'smartdrv':
+    if cached:
         volume = Volume(bytearray(disk.read_bytes()))
         if not errors:
             errors += volume.problems + [double[0] for double in volume.doubles] + differences(volume.tree, tree)
@@ -461,7 +461,8 @@ def main():
     jobs = [(work, seed, options.steps, fat12, driver, faults)
             for seed in range(options.first, options.first + options.seeds)
             for fat12 in (True, False)
-            for driver, faults in ((None, False), (None, True), ('share', False), ('smartdrv', False))]
+            for driver, faults in ((None, False), (None, True), ('share', False), ('smartdrv', False),
+                                   ('smartdrv-c+', False))]
     jobs = [job for job in jobs if options.only in '%s-%s%s' % ('fat12' if job[3] else 'fat16', job[4] or 'plain',
                                                                 '-faults' if job[5] else '')]
     failed = 0
