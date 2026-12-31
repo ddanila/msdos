@@ -832,6 +832,7 @@ test-append: deploy
 # The drive type is fixed when QEMU starts, so each kind of disk needs its own boot.
 test-format: test-format-parallel
 
+test: test-format-hdd-qemu
 test-format-hdd-qemu: deploy
 	bash tests/test_format_hdd_qemu.sh
 
@@ -1414,6 +1415,11 @@ test-int21-file-memory-qemu: deploy
 
 test-int21-system-qemu: deploy
 	bash tests/test_int21_system_qemu.sh
+
+.PHONY: test-delete-all-qemu
+test: test-delete-all-qemu
+test-delete-all-qemu: deploy
+	bash tests/test_delete_all_qemu.sh
 
 test-int21-fcb-qemu: deploy
 	bash tests/test_int21_fcb_qemu.sh

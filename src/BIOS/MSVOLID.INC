@@ -153,6 +153,8 @@ fvid_loop:
 	jz	no_vid			; yes, no vol id
 	cmp	byte ptr es:[bx],0E5h	; empty entry?
 	jz	ent_loop		; yes, skip
+	cmp	byte ptr es:[bx+11],0Fh	; VFAT name slot?
+	je	ent_loop		; yes, not a volume label
 	test	es:[bx+11],al		; is volume label bit set in fcb?
 	jnz	found_vid		; jmp yes
 ent_loop:
