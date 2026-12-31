@@ -390,8 +390,9 @@ Inst_chk 	proc		near
 	mov	es,ax
 	ASSUME	ES:R_CODE
 
-	push	seg R_CODE
-	pop	ds			; set DS = R_CODE
+	; This runs before the processor check: no PUSH immediate.
+	mov	ax,seg R_CODE
+	mov	ds,ax			; set DS = R_CODE
 	assume	DS:R_CODE		; update assume
 
 	mov	di,offset memmsig	; memm386 signature

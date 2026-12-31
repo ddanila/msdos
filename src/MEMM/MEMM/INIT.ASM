@@ -84,9 +84,10 @@ DOS3X_ADJ	equ	1		; DOS 3.x base memory adjustment
 ;   macro for printing messages located in LAST segment
 ;	ENTRY: DX = offset LAST:message
 ;
+; An 8086 or 286 also prints messages: use no later instructions here.
 PRINT_MSG	macro
 	push	ds
-	push	seg LAST
+	push	cs
 	pop	ds		; ds = LAST
 	mov	ah,PRINT_STRING
 	int	MS_DOS		; output init message
