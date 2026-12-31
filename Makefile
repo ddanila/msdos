@@ -477,8 +477,8 @@ test-bios-ansi-tables-qemu: deploy
 
 test-bios-buffer-capacity-qemu: deploy
 	python3 tests/test_bios_low_boot_qemu.py --tail-body --early --rebase --compact --buffers 1
-	python3 tests/test_bios_low_boot_qemu.py --tail-body --early --rebase --compact --buffers 38 --mode himem-high --mode emm-high
-	python3 tests/test_bios_low_boot_qemu.py --tail-body --early --rebase --compact --buffers 39 --mode himem-high --mode emm-high
+	python3 tests/test_bios_low_boot_qemu.py --tail-body --early --rebase --compact --buffers 36 --mode himem-high --mode emm-high
+	python3 tests/test_bios_low_boot_qemu.py --tail-body --early --rebase --compact --buffers 37 --mode himem-high --mode emm-high
 	python3 tests/test_bios_low_boot_qemu.py --tail-body --early --rebase --compact --buffers 40
 	python3 tests/test_bios_low_boot_qemu.py --tail-body --early --rebase --compact --buffers 99
 

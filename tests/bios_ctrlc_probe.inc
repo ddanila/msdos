@@ -199,8 +199,8 @@ check_break_api:
     ctrl_api_call 0
     cmp bx,1606h
     jne fail
-    or dx,dx
-    jnz fail
+    cmp dx,EXPECT_HIGH * 1000h   ; DH bit 4: DOS is in the HMA
+    jne fail
     mov ax,3307h
     ctrl_api_call 1
     cmp al,0ffh

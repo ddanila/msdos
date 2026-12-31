@@ -2,10 +2,15 @@
 """Attribute activation-time low-DOS segment matches; never infer fixups."""
 import argparse
 import hashlib
+import re
 import struct
 from pathlib import Path
 
 from report_dos_bios_residency import parse_map
+
+
+# EMM386 reports its upper-memory map on the same debug port.
+EMM386_REPORT = re.compile(rb"UMB_FINE=[0-9A-F]+\r?\n")
 
 
 def records(data):
@@ -21,7 +26,7 @@ def records(data):
             raise ValueError("invalid census region/order/length")
         result[tag] = (segment, offset, data[cursor:cursor + length])
         cursor += length
-    if cursor != len(data):
+    if cursor != len(data) and not EMM386_REPORT.fullmatch(data[cursor:]):
         raise ValueError("unexpected bytes after census")
     return result
 
