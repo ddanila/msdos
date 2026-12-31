@@ -14,20 +14,19 @@ ok()   { echo "  PASS: $1"; PASS=$((PASS+1)); }
 fail() { echo "  FAIL: $1"; FAIL=$((FAIL+1)); }
 skip() { echo "  SKIP: $1"; SKIP=$((SKIP+1)); }
 
-# The tests create and delete fixed file names below src.
-LOCK_DIR="$REPO_ROOT/out/run-tests.lock"
+# The tests create and delete fixed file names below src. The system releases
+# this lock when the run ends, even if it is killed.
 mkdir -p "$REPO_ROOT/out"
-if ! mkdir "$LOCK_DIR" 2>/dev/null; then
-    lock_pid=$(cat "$LOCK_DIR/pid" 2>/dev/null)
-    if [[ -z "$lock_pid" ]] || kill -0 "$lock_pid" 2>/dev/null; then
-        echo "ERROR: run_tests.sh is already running in this checkout (process ${lock_pid:-unknown})" >&2
-        echo "If it is not, remove $LOCK_DIR" >&2
-        exit 1
-    fi
-fi
-echo "$$" > "$LOCK_DIR/pid"
-trap 'rm -rf "$LOCK_DIR"' EXIT
-trap 'exit 1' HUP INT TERM
+exec 9>"$REPO_ROOT/out/run-tests.lock" || exit 1
+python3 - <<'PY' || exit 1
+import fcntl
+import sys
+
+try:
+    fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except BlockingIOError:
+    sys.exit("ERROR: run_tests.sh is already running in this checkout")
+PY
 
 echo "=== Section 1: output files exist ==="
 
