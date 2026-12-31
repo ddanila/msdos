@@ -84,7 +84,7 @@ static int device(const char *leaf, int create)
         else if (leaf[i] != ' ') return 0;
     }
     if (*name == ' ') return 0;
-    if (create && isdigit(name[3]) && name[4] == ' ' &&
+    if (create && isdigit(name[3]) && !memcmp(name + 4, "    ", 4) &&
         (!memcmp(name, "COM", 3) || !memcmp(name, "LPT", 3))) return 1;
     segread(&seg);
     r.h.ah = 0x52;
@@ -98,6 +98,13 @@ static int device(const char *leaf, int create)
         dev = *(const byte far * far *)dev;
     }
     return 0;
+}
+
+/* The last component of the path in input[]. */
+static const char *last_part(void)
+{
+    const char *leaf = strrchr(input, '\\');
+    return leaf ? leaf + 1 : input[1] == ':' ? input + 2 : input;
 }
 
 static int alias_char(char ch)
@@ -536,7 +543,7 @@ static void set_readonly(unsigned handle)
     p[5] &= ~0x40;
 }
 
-static int open_dos(struct frame far *f, char *path, unsigned action)
+static int open_dos(struct frame far *f, const char *path, unsigned action)
 {
     union REGS r;
     r.x.ax = 0x6c00;
@@ -556,11 +563,10 @@ static int open_file(struct frame far *f)
     union REGS r;
     int rc;
     unsigned action = f->dx, attr = f->cx;
-    char *leaf;
+    const char *leaf;
     if (action & ~0x13 || (action & 3) == 3 || (f->bx & 7) > 2 ||
         (f->bx & 0x70) > 0x40) return 12;
-    leaf = strrchr(input, '\\');
-    leaf = leaf ? leaf + 1 : input[1] == ':' ? input + 2 : input;
+    leaf = last_part();
     if (device(leaf, 0)) return open_dos(f, leaf, action);
     rc = resolve(&from, action & 16 ? CREATE : EXISTING);
     if (rc) return rc;
@@ -606,6 +612,35 @@ static void restore_name(void)
         attach(from.parent, &match, from.entry.name);
 }
 
+/* DOS finds the directory entry of an open file by its position (see
+ * src/INC/SF.INC). Search the tables for handles and for FCBs. */
+static int is_open(const struct item *it)
+{
+    union REGS r;
+    struct SREGS seg;
+    const byte far *lists, far *table, far *file;
+    const struct place *at = &it->slots[it->count];
+    unsigned i, n, links;
+    segread(&seg);
+    r.h.ah = 0x52;
+    intdosx(&r, &r, &seg);
+    lists = MK_FP(seg.es, r.x.bx);
+    for (i = 4; i <= 0x1a; i += 0x1a - 4) {
+        table = *(const byte far * far *)(lists + i);
+        for (links = 0; table && FP_OFF(table) != 0xffff && links < 256; ++links) {
+            file = table + 6;
+            for (n = *(const unsigned far *)(table + 4); n--; file += 59)
+                if (*(const unsigned far *)file &&
+                    !(*(const unsigned far *)(file + 5) & 0x8080) &&
+                    (file[5] & 0x3f) == vol.drive &&
+                    *(const DWORD far *)(file + 0x1b) == at->block &&
+                    file[0x1f] == at->off / 32) return 1;
+            table = *(const byte far * far *)table;
+        }
+    }
+    return 0;
+}
+
 static int rename_file(struct frame far *f)
 {
     int rc, own;
@@ -621,6 +656,9 @@ static int rename_file(struct frame far *f)
     own = to.exists && to.parent == from.parent &&
         same(to.entry.slots[to.entry.count], from.entry.slots[from.entry.count]);
     if (to.exists && !own) return DENIED;
+    if (own && strcmp(to.leaf, to.entry.alias) && !encodable(to.leaf)) return BAD_PATH;
+    /* The entry moves, and closing the file would not find it any more. */
+    if (is_open(&from.entry)) return SHARING;
     rc = reserve(&to, to.parent == from.parent ? &from.entry : NULL);
     if (rc) return rc;
     if (!own) {
@@ -683,7 +721,10 @@ unsigned __cdecl service(struct frame far *f, unsigned called)
     case 0x56: return rename_file(f);
     case 0x60:
         if ((f->cx & 255) > 2) return UNSUPPORTED;
+        /* The caller falls back to function 60h, which knows devices. */
+        if (device(last_part(), 0)) return UNSUPPORTED;
         rc = resolve(&from, (f->cx & 255) == 1 ? EXISTING : CANONICAL);
+        if (rc == DENIED && device(last_part(), 1)) rc = UNSUPPORTED;
         if (rc) return rc;
         result = (f->cx & 255) == 1 ? from.sfn : from.lfn;
         _fmemcpy(MK_FP(f->es, f->di), result, strlen(result) + 1);
@@ -729,7 +770,7 @@ int main(int argc, char **argv)
         puts("Adds long filename services (INT 21h/71h) for FAT12 and FAT16 drives.\n\n"
              "LFN\n\n"
              "Stays resident until the computer restarts. Experimental: back up your\n"
-             "disks, and do not combine it with delayed writes in SMARTDRV.");
+             "disks.");
         return 0;
     }
     r.x.ax = 0x71ff;

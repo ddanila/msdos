@@ -56,6 +56,8 @@ boot() {
     if [[ $name == second ]]; then
         printf 'COUNTRY=047,865,A:\\COUNTRY.SYS\r\nLASTDRIVE=E\r\n' |
             mcopy -o -i "$img" - ::CONFIG.SYS
+    elif [[ $name == single ]]; then
+        printf 'COUNTRY=001,850,A:\\COUNTRY.SYS\r\n' | mcopy -o -i "$img" - ::CONFIG.SYS
     fi
     sed 's/$/\r/' | mcopy -o -i "$img" - ::AUTOEXEC.BAT
     timeout 60 qemu-system-i386 -display none -m 4 -boot a \
@@ -92,6 +94,7 @@ boot second -monitor none -drive "if=floppy,index=1,format=raw,file=$work/b.img"
 CTTY AUX
 LFN.EXE
 EDGE codepage
+EDGE unflushed
 JOIN B: C:\DATA
 EDGE join
 EDGE xit
@@ -101,6 +104,7 @@ boot single -monitor "unix:$work/keys,server,nowait" <<'BAT' &
 @ECHO OFF
 CTTY AUX
 LFN.EXE
+EDGE dotless
 EDGE b
 EDGE xit
 BAT
@@ -136,7 +140,7 @@ expect() {
 }
 for name in readonly readonly_empty foreign letter_case own_alias devices \
     not_a_device wildcards trailing_dot all_attributes delete_while_listing \
-    failed_move not_ready page join_find join_open phantom; do
+    failed_move open_file device_path dotless unflushed not_ready page join_find join_open phantom; do
     expect "$name" 1
 done
 expect handles 2

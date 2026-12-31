@@ -11,6 +11,7 @@ extern unsigned __cdecl abs_write(unsigned, DWORD, unsigned, void *);
 #define NOT_FOUND 2
 #define BAD_PATH 3
 #define DENIED 5
+#define SHARING 32
 #define MAX_NAME 255
 #define MAX_PATH_LEN 260
 #define SLOTS 20

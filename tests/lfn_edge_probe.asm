@@ -41,6 +41,10 @@ org 100h
     je group_not_ready
     cmp al,'b'
     je group_phantom
+    cmp al,'d'
+    je group_dotless
+    cmp al,'u'
+    je group_unflushed
     cmp al,'x'
     jne group_main
     mov al,1
@@ -59,6 +63,14 @@ group_main:
     case all_attributes,'all_attributes'
     case delete_while_listing,'delete_while_listing'
     case failed_move,'failed_move'
+    case open_file,'open_file'
+    case device_path,'device_path'
+    int 20h
+group_dotless:
+    case dotless,'dotless'
+    int 20h
+group_unflushed:
+    case unflushed,'unflushed'
     int 20h
 group_join:
     case join_find,'join_find'
@@ -281,6 +293,8 @@ devices:
 not_a_device:
     mov si,com_1
     call make
+    mov si,com1_log
+    call make
     ; No file may take the name of a port.
     mov si,com_9
     mov bx,1
@@ -406,6 +420,144 @@ failed_move:
     lfn 7143h
     ret
 
+; Renaming an open file moves its directory entry, and closing it would then
+; lose the data.
+open_file:
+    mov si,held
+    xor cx,cx
+    call create
+    push bx
+    mov dx,payload
+    mov cx,5
+    lfn 4000h
+    mov dx,held
+    mov di,held_case
+    refuse 7156h,32
+    mov dx,held
+    mov di,held_other
+    refuse 7156h,32
+    pop bx
+    lfn 3e00h
+    mov dx,held
+    call find_files
+    jc bad
+    cmp word [buf+32],5
+    jne bad
+    mov dx,held
+    mov di,held_case
+    lfn 7156h
+    ret
+
+; The caller has to use function 60h for devices.
+device_path:
+    mov di,buf
+    mov cx,2
+    mov si,prn
+    refuse 7160h,7100h
+    mov si,nul_ext
+    refuse 7160h,7100h
+    mov si,com_9
+    refuse 7160h,7100h
+    ret
+
+; Code page 850: a dotless i is not another form of the letter I.
+dotless:
+    mov ax,6601h
+    int 21h
+    mov ax,bx
+    cmp bx,850
+    jne bad
+    mov si,dotless_i
+    call make
+    mov dx,plain_i
+    xor si,si
+    refuse 7141h,2
+    mov dx,dotless_i
+    lfn 7141h
+    ret
+
+; Drive B: fails while a call for C: runs. The application must get the
+; critical error for its unwritten data, so that it can try again.
+unflushed:
+    mov ax,3513h
+    int 21h
+    mov [old13],bx
+    mov [old13+2],es
+    push cs
+    pop es
+    mov dx,floppy
+    mov ax,2513h
+    int 21h
+    mov dx,retry
+    mov ax,2524h
+    int 21h
+    mov dx,data_file
+    xor cx,cx
+    lfn 3c00h
+    mov bx,ax
+    mov dx,100h
+    mov cx,700
+    lfn 4000h
+    mov byte [broken],1
+    push bx
+    mov dx,any
+    xor bx,bx
+    call find
+    pop bx
+    pushf
+    mov byte [broken],0
+    popf
+    jc .bad
+    lfn 3e00h
+    mov ah,0dh
+    int 21h
+    mov dx,data_file
+    lfn 3d00h
+    mov bx,ax
+    mov dx,copy
+    mov cx,700
+    lfn 3f00h
+    lfn 3e00h
+    mov si,100h
+    mov di,copy
+    mov cx,512
+    repe cmpsb                  ; the rest can include changed variables
+    jne .bad
+    mov al,[tries]
+    cmp al,1
+    jne .bad
+    call .restore
+    ret
+.bad:
+    call .restore
+    jmp bad
+.restore:
+    push ax
+    push ds
+    lds dx,[old13]
+    mov ax,2513h
+    int 21h
+    pop ds
+    pop ax
+    ret
+floppy:
+    cmp byte [cs:broken],1
+    jne .pass
+    cmp dl,1
+    jne .pass
+    or ah,ah
+    jz .pass
+    mov ah,80h
+    stc
+    retf 2
+.pass:
+    jmp far [cs:old13]
+retry:
+    mov byte [cs:broken],0
+    inc byte [cs:tries]
+    mov al,1
+    iret
+
 join_find:
     mov dx,joined
     mov si,1
@@ -441,6 +593,10 @@ page:
     xor cx,cx
     mov dx,10h
     refuse 716ch,3
+    ; Nor to change the case of an existing one.
+    mov dx,accent_alias
+    mov di,accent_case
+    refuse 7156h,3
     ret
 
 handles:
@@ -498,6 +654,7 @@ longer_name db 'SOMELO~1.TXT',0
 nul db 'NUL',0
 nul_ext db 'C:\WORK\nul.txt',0
 com_1 db 'C:\WORK\Com 1.txt',0
+com1_log db 'C:\WORK\COM1 log.txt',0
 com_9 db 'C:\WORK\com9.txt',0
 bare db 'C:\WORK\WILD\MAKEFILE',0
 bare_name db 'MAKEFILE',0
@@ -522,6 +679,17 @@ joined_file db 'C:\DATA\FILE.TXT',0
 accent db 'C:\WORK\CAF',82h,'.TXT',0
 accent_alias db 'C:\WORK\CAF',90h,'.TXT',0
 accent_new db 'C:\WORK\New caf',82h,'.txt',0
+accent_case db 'C:\WORK\Caf',90h,'.txt',0
+held db 'C:\WORK\Held.txt',0
+held_case db 'C:\WORK\held.TXT',0
+held_other db 'C:\WORK\Held under another name.txt',0
+prn db 'PRN',0
+dotless_i db 'C:\WORK\',0d5h,'.txt',0
+plain_i db 'C:\WORK\I.txt',0
+data_file db 'B:\DATA.TXT',0
+broken db 0
+tries db 0
+old13 dd 0
 phantom_dir db 'B:\On drive B',0
 phantom_last db 'B:\On drive B\*6.txt',0
 phantom_name db 'B:\On drive B\'
@@ -530,3 +698,4 @@ phantom_digit db '1.txt',0
 no_disk db 'B:\*.*',0
 frame dw 0
 buf times 320 db 0
+copy:

@@ -13,7 +13,8 @@ def mapping(number):
     upper = []
     for char in chars:
         value = char.upper().encode(codec, errors="ignore")
-        upper.append(value[0] if len(value) == 1 else char.encode(codec)[0])
+        # Dotless i has the ASCII letter I as its capital, but is another name.
+        upper.append(value[0] if len(value) == 1 and value[0] >= 128 else char.encode(codec)[0])
     return f"{{{number}, {table(list(map(ord, chars)))}, {table(upper)}}}"
 
 

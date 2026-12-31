@@ -53,7 +53,7 @@ class_found:
 check_call:
         mov     cs:last_error,0
         cmp     ah,71h
-        je      handle
+        je      settle
         mov     cs:touched,1
         cmp     ah,4ch          ; release outstanding find handles on exit
         je      handle
@@ -64,6 +64,23 @@ check_call:
 chain:
         popf
         jmp     dword ptr cs:old21
+; Write what the application has left in the DOS buffers, on any drive, while
+; its own critical error handler can still offer a retry. The service fails
+; such errors, and DOS then drops the data. Nothing is left between the steps
+; of a search, and closing one does not touch a disk.
+settle:
+        cmp     al,0a1h
+        je      handle
+        cmp     al,4fh
+        jne     write_buffers
+        cmp     cs:touched,0
+        je      handle
+write_buffers:
+        push    ax
+        mov     ah,0dh
+        pushf
+        call    dword ptr cs:old21
+        pop     ax
 handle:
         popf
         push    es

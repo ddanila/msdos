@@ -47,6 +47,7 @@ sequence numbers and checksums, and stages directory changes with a
 readback check before writing. Growing a directory can require temporary
 empty files. Highly fragmented directories can run out of usable slots.
 During a call critical errors fail without a prompt and Ctrl-C is ignored.
+Data that an application wrote earlier is flushed first, with the usual prompt.
 Eight searches can be open at once. They are released when their program
 ends. Sector rollback on an I/O failure is best effort. A power loss or media
 error during a write can leave unused name slots, or two entries for one file
@@ -55,8 +56,9 @@ that was being renamed. Remove one with care: both refer to the same data.
 A new read-only file gets its attribute when the application closes it.
 
 Use LFN-aware applications for renames and deletions. Legacy software
-changing only the short entry can leave orphaned name slots. Avoid moving
-open files and using disk repair tools that discard VFAT entries.
+changing only the short entry can leave orphaned name slots. Renaming an open
+file is refused with a sharing violation. Avoid moving open files with
+function 56h and using disk repair tools that discard VFAT entries.
 
 ## Verification
 
