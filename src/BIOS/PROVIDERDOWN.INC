@@ -140,16 +140,12 @@ ProviderCommitDown endp
 ProviderAbortDown proc near
         cmp cs:[ProviderDownMoved],0
         je ProviderAbortDone
-IFNDEF BIOS_PROVIDER_CANCEL
-        ; Partial activation/retarget failures are not a qualified rollback.
-        ; Do not free storage or resume boot through uncertain owners.
-        jmp ProviderDownFatal
-ELSE
         pusha
         push ds
         push es
-        ; The paired cancellation witness restored and checked HIMEM's live
-        ; tail before returning from LAST. Restore the unlinked EMM header so
+        ; EMM386 refused after the move, for example for lack of memory. It
+        ; released its memory and restored HIMEM's live tail before returning;
+        ; it halts by itself if it cannot. Restore the unlinked EMM header so
         ; ordinary SET_BREAK recognizes the zero-length aborted installation.
         mov ax,cs:[ProviderOldBase]
         mov word ptr cs:[ENTRY_POINT+2],ax
@@ -168,7 +164,6 @@ ELSE
         pop es
         pop ds
         popa
-ENDIF
 ProviderAbortDone:
         ret
 ProviderAbortDown endp
