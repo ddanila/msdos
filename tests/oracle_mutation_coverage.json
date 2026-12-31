@@ -46,6 +46,7 @@
     "KEYBOARD.SYS": {"level": "killed", "mutation": "remove_artifact", "test": "tests/test_keyb_layout_qemu.sh"},
     "HIMEM.SYS": {"level": "killed", "mutation": "remove_artifact", "test": "tests/test_himem_qemu.sh"},
     "LABEL.COM": {"level": "killed", "mutation": "remove_artifact", "test": "tests/test_label.sh"},
+    "LFN.EXE": {"level": "killed", "mutation": "remove_artifact", "test": "tests/test_lfn_edge_qemu.sh"},
     "LOADFIX.COM": {"level": "killed", "mutation": "remove_artifact", "test": "tests/test_loadfix_qemu.sh"},
     "MEM.EXE": {"level": "killed", "mutation": "remove_artifact", "test": "tests/test_drivers_qemu.sh"},
     "MEMMAKER.EXE": {"level": "killed", "mutation": "remove_artifact", "test": "tests/test_memmaker_qemu.sh"},

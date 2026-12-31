@@ -74,6 +74,21 @@ Pass a raw floppy image path to `./run-qemu.sh` to boot a different image.
 QEMU selects the display backend. To rebuild and boot in one step, use
 `make run-boot`.
 
+## Optional long filenames
+
+Build a separate floppy that loads the resident FAT12/16 extension at boot.
+
+```sh
+make lfn-floppy
+./run-qemu.sh out/floppy-lfn.img
+```
+
+Applications using INT 21h/71h, including Volkov Commander 4.99.10, can
+read and write VFAT names. COMMAND.COM and other conventional DOS programs
+use their 8.3 aliases. The normal floppy leaves the extension unloaded.
+Use disposable images while evaluating writes. See the
+[LFN guide](src/CMD/LFN/README.md) for limitations and tests.
+
 ## Documentation
 
 - [ARCHITECTURE.md](ARCHITECTURE.md) - system and toolchain design.

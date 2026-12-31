@@ -205,6 +205,7 @@ check_help "FASTHELP" "CMD/HELP/FASTHELP.COM"         "HELP"
 check_help "MIRROR"   "CMD/MIRROR/MIRROR.COM"         "MIRROR"
 check_help "UNDELETE" "CMD/UNDELETE/UNDELETE.COM"     "UNDELETE"
 check_help "UNFORMAT" "CMD/UNFORMAT/UNFORMAT.COM"     "UNFORMAT"
+check_help "LFN"      "CMD/LFN/LFN.EXE"               "long filename"
 
 echo ""
 echo "=== Section 4: COMMAND.COM built-in /? help (static check) ==="
