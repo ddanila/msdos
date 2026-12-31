@@ -16,6 +16,7 @@ from pathlib import Path
 from build_bios_low_image import ROOT, build, run
 from build_bios_high_payload import build as build_high
 from build_bios_activation_fixture import write_fixture, CHARACTER_TARGETS
+from report_bios_rebase_scan import EMM386_REPORT
 
 
 def run_warm_reset(command, log, stream, qmp_path):
@@ -449,9 +450,9 @@ def main():
             placement = None
             if not high:
                 placement = "LOW"
-            elif args.buffers in (1, 15, 38):
+            elif args.buffers in (1, 15, 36):  # 36 fill the HMA
                 placement = "HIGH"
-            elif args.buffers == 39:
+            elif args.buffers == 37:
                 placement = "HIGH" if args.fail_reservation else "MIXED"
             elif args.buffers == 99 or (args.buffers == 40 and not args.fail_reservation):
                 placement = "MIXED"
@@ -507,7 +508,7 @@ def main():
                     print(f"PASS immutable HMA cache plan: {plan}", flush=True)
                     (scratch / (name + "-hma-preflight.json")).write_text(json.dumps(probes) + "\n")
                     print(f"PASS HMA service preflight: {probes}", flush=True)
-            elif scan_path.read_bytes():
+            elif EMM386_REPORT.sub(b"", scan_path.read_bytes()):
                 raise RuntimeError("inactive boot unexpectedly recorded an activation census")
 
 

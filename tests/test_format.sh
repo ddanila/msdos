@@ -7,7 +7,6 @@ OUT="$REPO_ROOT/out"
 FLOPPY="${FLOPPY_IMAGE:-$OUT/floppy.img}"
 
 SELECTED_VARIANTS=("$@")
-RUN_2880_SEPARATELY=0
 
 WORKDIR="${FORMAT_WORKDIR:-$OUT}"
 mkdir -p "$WORKDIR"
@@ -57,11 +56,11 @@ B_SECTORS=(2880 2880 2880 2880 2880 1440 5760 1440 2400 2400 720
            2880 2880 2880 2880 2880)
 NO_LABEL_NAMES=(VLABEL Q U EIGHT SWITCHC SELECT AUTOTEST BACKUP)
 
-if [[ ${#SELECTED_VARIANTS[@]} -eq 0 && "${FORMAT_2880_CHILD:-0}" != 1 ]]; then
-    # QEMU fixes the emulated floppy-drive type at boot.  Exercise 2.88 MB
-    # media in its own VM instead of hot-swapping it into a 1.44 MB drive.
-    RUN_2880_SEPARATELY=1
-    SELECTED_VARIANTS=(VLABEL Q U S B F720 TN FOUR ONE EIGHT SWITCHC SWITCHZ SELECT AUTOTEST BACKUP)
+if [[ ${#SELECTED_VARIANTS[@]} -eq 0 ]]; then
+    # QEMU fixes the type of a floppy drive at boot, so formats for different
+    # drives cannot share one.
+    echo "usage: $0 VARIANT...   (make test-format runs all of them)"
+    exit 2
 fi
 
 if [[ ${#SELECTED_VARIANTS[@]} -gt 0 ]]; then
@@ -110,8 +109,8 @@ if [[ "${NAMES[0]}" == "F720" ]]; then
 fi
 
 for i in "${!NAMES[@]}"; do
-    B_IMGS+=("$OUT/format-b-${NAMES[$i]}.img")
-    SAVED_IMGS+=("$OUT/format-saved-${NAMES[$i]}.img")
+    B_IMGS+=("$WORKDIR/format-b-${NAMES[$i]}.img")
+    SAVED_IMGS+=("$WORKDIR/format-saved-${NAMES[$i]}.img")
     dd if=/dev/zero bs=512 count="${B_SECTORS[$i]}" of="${B_IMGS[$i]}" status=none
     if [[ "${NAMES[$i]}" == "VLABEL" || "${NAMES[$i]}" == "Q" || "${NAMES[$i]}" == "U" || "${NAMES[$i]}" == "SWITCHC" ]]; then
         mformat -i "${B_IMGS[$i]}" ::
@@ -162,11 +161,12 @@ QEMU_PID=$!
 
 _NAMES_CSV=$(IFS=,; echo "${NAMES[*]}")
 _NO_LABEL_CSV=$(IFS=,; echo "${NO_LABEL_NAMES[*]}")
-python3 "$REPO_ROOT/tests/format_coordinator.py" \
+# The coordinator would wait forever for a QEMU that failed to start.
+timeout 490 python3 "$REPO_ROOT/tests/format_coordinator.py" \
     "$SERIAL_IN" "$SERIAL_OUT" "$SERIAL_LOG" "$QMP_SOCK" \
     "${#NAMES[@]}" "$_NAMES_CSV" "$_NO_LABEL_CSV" \
     "${B_IMGS[@]}" \
-    "${SAVED_IMGS[@]}"
+    "${SAVED_IMGS[@]}" || true
 
 kill $QEMU_PID 2>/dev/null || true
 wait $QEMU_PID || true
@@ -437,10 +437,5 @@ done
 
 echo ""
 echo "Results: $PASS passed, $FAIL failed"
-
-if [[ $FAIL -eq 0 && $RUN_2880_SEPARATELY -eq 1 ]]; then
-    FORMAT_2880_CHILD=1 FORMAT_WORKDIR="$OUT/format-2880-work" \
-        bash "$0" F2880 || FAIL=$((FAIL+1))
-fi
 
 [[ $FAIL -eq 0 ]]

@@ -3,7 +3,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 INPUT="${FLOPPY_IMAGE:-$ROOT/out/floppy.img}"
-for tool in nasm mcopy qemu-system-i386 timeout shasum rg; do
+for tool in nasm mcopy qemu-system-i386 timeout shasum; do
     command -v "$tool" >/dev/null
 done
 test -f "$INPUT"
@@ -38,12 +38,12 @@ for variant in good wrong-address wrong-data wrong-descriptor; do
             -device isa-debug-exit,iobase=0xf4,iosize=0x04 > "$prefix.log" 2>&1 || result=$?
         if [[ "$variant" == good ]]; then
             [[ "$result" == 33 ]]
-            rg -q '^XMS_EMM_MODE_PASS' "$prefix.log"
-            ! rg -q 'XMS_EMM_MODE_FAIL' "$prefix.log"
+            grep -q '^XMS_EMM_MODE_PASS' "$prefix.log"
+            ! grep -q 'XMS_EMM_MODE_FAIL' "$prefix.log"
         else
             [[ "$result" == 35 ]]
-            rg -q '^XMS_EMM_MODE_FAIL' "$prefix.log"
-            ! rg -q 'XMS_EMM_MODE_PASS' "$prefix.log"
+            grep -q '^XMS_EMM_MODE_FAIL' "$prefix.log"
+            ! grep -q 'XMS_EMM_MODE_PASS' "$prefix.log"
         fi
         echo "PASS: $variant DOS=$residency"
     done

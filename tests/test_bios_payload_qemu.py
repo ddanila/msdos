@@ -81,7 +81,8 @@ def main():
         shutil.copyfile(ROOT / "out/floppy.img", image)
         subprocess.run(["mcopy", "-o", "-i", str(image), str(probe), "::PAYLOAD.COM"],
                        env=env, check=True)
-        for path, data in (("CONFIG.SYS", "DEVICE=HIMEM.SYS /TESTMEM:OFF\r\nDOS=HIGH\r\n"),
+        # Few buffers, so that the HMA has room for the payload.
+        for path, data in (("CONFIG.SYS", "DEVICE=HIMEM.SYS /TESTMEM:OFF\r\nDOS=HIGH\r\nBUFFERS=5\r\n"),
                            ("AUTOEXEC.BAT", "@ECHO OFF\r\nCTTY AUX\r\nPAYLOAD.COM\r\n")):
             subprocess.run(["mcopy", "-o", "-i", str(image), "-", f"::{path}"],
                            input=data.encode(), env=env, check=True)

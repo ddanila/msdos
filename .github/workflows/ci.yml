@@ -502,7 +502,7 @@ jobs:
       matrix:
         include:
           - group: vlabel
-            variants: "VLABEL"
+            variants: "VLABEL Q U BACKUP"
           - group: s
             variants: "S"
           - group: b
@@ -515,6 +515,8 @@ jobs:
             variants: "EIGHT"
           - group: undoc
             variants: "SWITCHC SWITCHZ SELECT AUTOTEST"
+          - group: 2880k
+            variants: "F2880"
 
     steps:
       - name: Check out repository

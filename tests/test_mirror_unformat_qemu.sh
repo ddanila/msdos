@@ -371,7 +371,16 @@ else
     fail "UNFORMAT fragmented-chain deletion"
 fi
 
-cp "$OUT/format-hdd-template.img" "$HDD"
+python3 - "$HDD" <<'PY'
+import struct, sys
+mbr = bytearray(512)
+mbr[446:462] = bytes((0x80, 1, 1, 0, 6, 0, 63, 31)) + struct.pack('<II', 63, 31248)
+mbr[510:] = b'\x55\xaa'
+with open(sys.argv[1], 'wb') as disk:
+    disk.write(mbr)
+    disk.truncate(32256 * 512)
+PY
+mformat -i "$HDD@@32256" -t 31 -h 16 -n 63 -H 63 -c 4 ::
 dd if="$HDD" of="$OUT/recovery-test-mbr-before.bin" bs=512 count=1 status=none
 {
     printf '@ECHO OFF\r\nCTTY AUX\r\nMIRROR /PARTN\r\n'
