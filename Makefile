@@ -85,7 +85,7 @@ $(KVIKDOS_SOFT_BIN): $(KVIKDOS_SOFT_DEPS)
 	    -o $@ $(KVIKDOS_SOFT_SRCS)
 
 MESSAGES_DIR := $(SRC)/MESSAGES
-MESSAGES_OUT := $(MESSAGES_DIR)/$(COUNTRY).IDX
+MESSAGES_OUT := $(MESSAGES_DIR)/USA-MS.IDX
 
 messages: $(MESSAGES_OUT)
 
@@ -1551,6 +1551,7 @@ TEST_FAST := test-baltic-country-contract test-baltic-country-records \
     test-utility-parser-coverage-manifest test-vc-memory-report
 TEST_FAST += test-label test-int21-file-memory-qemu test-int21-path-errors-qemu
 .PHONY: test-fast
-$(TEST_FAST): | $(KVIKDOS_SOFT_BIN)
+# Wait for the build: some of these tests read files that it writes.
+$(TEST_FAST): | $(KVIKDOS_SOFT_BIN) deploy
 test-fast: $(TEST_FAST)
 	bash tests/run_tests.sh
