@@ -1009,6 +1009,11 @@ test-smartdrv-dos6-qemu: deploy
 test-smartdrv-runtime-qemu: deploy
 	bash tests/test_smartdrv_runtime_qemu.sh
 
+.PHONY: test-smartdrv-write-qemu
+test: test-smartdrv-write-qemu
+test-smartdrv-write-qemu: deploy
+	bash tests/test_smartdrv_write_qemu.sh
+
 test-smartdrv-reboot-qemu: deploy
 	bash tests/test_smartdrv_reboot_qemu.sh
 

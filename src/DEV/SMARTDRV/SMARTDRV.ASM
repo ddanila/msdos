@@ -2634,8 +2634,10 @@ process_write_partial	proc	near
 	jc	read_diskw		;if not we have to read from disk
 	cmp	byte ptr [si.valid_start],1
 	jne	write_window_miss
+	push	ax			; Keep the caller's word count.
 	mov	al,[sect_in_trk]
 	cmp	[si.valid_count],al
+	pop	ax
 	je	write_window_hit
 write_window_miss:
 	mov	di,si
@@ -2776,8 +2778,10 @@ wr$2:
 	mov	word ptr [si.track_cyln],cx
 	mov	word ptr [si.track_drive],dx
 	mov	byte ptr [si.valid_start],1
+	push	ax			; Keep the caller's word count.
 	mov	al,[sect_in_trk]
 	mov	[si.valid_count],al
+	pop	ax
 	and	[si.track_flags], not track_free
 	mov	word ptr [track_buffer_cyln],cx
 	mov	word ptr [track_buffer_hddr],dx
