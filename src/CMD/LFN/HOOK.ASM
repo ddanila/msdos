@@ -66,13 +66,14 @@ chain:
         jmp     dword ptr cs:old21
 ; Write what the application has left in the DOS buffers, on any drive, while
 ; its own critical error handler can still offer a retry. The service fails
-; such errors, and DOS then drops the data. Nothing is left between the steps
-; of a search, and closing one does not touch a disk.
+; such errors, and DOS then drops the data. Between the steps of a search, or
+; when one is closed, nothing is left unless DOS was called since.
 settle:
         cmp     al,0a1h
-        je      handle
+        je      check_touched
         cmp     al,4fh
         jne     write_buffers
+check_touched:
         cmp     cs:touched,0
         je      handle
 write_buffers:

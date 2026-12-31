@@ -612,6 +612,16 @@ static void restore_name(void)
         attach(from.parent, &match, from.entry.name);
 }
 
+/* The name in an SFT, compared as DOS does on close. It differs if the file
+ * was deleted or the disk changed since, and another file has the entry. */
+static int same_file(const byte far *name, const byte *raw)
+{
+    unsigned i;
+    for (i = 0; i < 11; ++i)
+        if (name[i] != raw[i] && (i || name[0] != 0xe5 || raw[0] != 5)) return 0;
+    return 1;
+}
+
 /* DOS finds the directory entry of an open file by its position (see
  * src/INC/SF.INC). Search the tables for handles and for FCBs. */
 static int is_open(const struct item *it)
@@ -634,7 +644,8 @@ static int is_open(const struct item *it)
                     !(*(const unsigned far *)(file + 5) & 0x8080) &&
                     (file[5] & 0x3f) == vol.drive &&
                     *(const DWORD far *)(file + 0x1b) == at->block &&
-                    file[0x1f] == at->off / 32) return 1;
+                    file[0x1f] == at->off / 32 &&
+                    same_file(file + 0x20, it->raw)) return 1;
             table = *(const byte far * far *)table;
         }
     }

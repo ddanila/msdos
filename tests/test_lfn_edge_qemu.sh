@@ -140,7 +140,7 @@ expect() {
 }
 for name in readonly readonly_empty foreign letter_case own_alias devices \
     not_a_device wildcards trailing_dot all_attributes delete_while_listing \
-    failed_move open_file device_path dotless unflushed not_ready page join_find join_open phantom; do
+    failed_move open_file stale_handle device_path dotless unflushed unflushed_search not_ready page join_find join_open phantom; do
     expect "$name" 1
 done
 expect handles 2

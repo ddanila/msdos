@@ -64,6 +64,7 @@ group_main:
     case delete_while_listing,'delete_while_listing'
     case failed_move,'failed_move'
     case open_file,'open_file'
+    case stale_handle,'stale_handle'
     case device_path,'device_path'
     int 20h
 group_dotless:
@@ -71,6 +72,7 @@ group_dotless:
     int 20h
 group_unflushed:
     case unflushed,'unflushed'
+    case unflushed_search,'unflushed_search'
     int 20h
 group_join:
     case join_find,'join_find'
@@ -448,6 +450,34 @@ open_file:
     lfn 7156h
     ret
 
+; A handle to a deleted file must not block the file which gets its slot.
+stale_handle:
+    mov dx,stale
+    xor cx,cx
+    lfn 3c00h
+    push ax
+    mov dx,stale
+    lfn 4100h
+    mov dx,reused
+    xor cx,cx
+    lfn 3c00h
+    mov bx,ax
+    lfn 3e00h
+    mov dx,reused
+    mov di,reused_long
+    mov ax,7156h
+    stc
+    int 21h
+    pop bx
+    pushf
+    push ax
+    mov ah,3eh
+    int 21h
+    pop ax
+    popf
+    jc bad
+    ret
+
 ; The caller has to use function 60h for devices.
 device_path:
     mov di,buf
@@ -479,6 +509,23 @@ dotless:
 ; Drive B: fails while a call for C: runs. The application must get the
 ; critical error for its unwritten data, so that it can try again.
 unflushed:
+    mov byte [searching],0
+    jmp short write_unflushed
+; The same with a write between two searches: end one, continue the other.
+unflushed_search:
+    mov byte [searching],1
+    mov dx,any
+    mov si,1
+    mov cx,16h
+    mov di,buf
+    lfn 714eh
+    mov [outer],ax
+    mov dx,any
+    mov di,buf
+    lfn 714eh
+    mov [inner],ax
+write_unflushed:
+    mov byte [tries],0
     mov ax,3513h
     int 21h
     mov [old13],bx
@@ -500,9 +547,22 @@ unflushed:
     lfn 4000h
     mov byte [broken],1
     push bx
+    cmp byte [searching],1
+    je .searches
     mov dx,any
-    xor bx,bx
     call find
+    jmp short .called
+.searches:
+    mov bx,[inner]
+    mov ax,71a1h
+    int 21h
+    mov bx,[outer]
+    mov si,1
+    mov di,buf
+    mov ax,714fh
+    stc
+    int 21h
+.called:
     pop bx
     pushf
     mov byte [broken],0
@@ -548,6 +608,7 @@ floppy:
     or ah,ah
     jz .pass
     mov ah,80h
+    sti
     stc
     retf 2
 .pass:
@@ -555,7 +616,11 @@ floppy:
 retry:
     mov byte [cs:broken],0
     inc byte [cs:tries]
+    cmp byte [cs:tries],2
     mov al,1
+    jb .answer
+    mov al,3                    ; the file is damaged: fail
+.answer:
     iret
 
 join_find:
@@ -689,6 +754,12 @@ plain_i db 'C:\WORK\I.txt',0
 data_file db 'B:\DATA.TXT',0
 broken db 0
 tries db 0
+searching db 0
+inner dw 0
+outer dw 0
+stale db 'C:\WORK\STALE.TMP',0
+reused db 'C:\WORK\REUSED.TXT',0
+reused_long db 'C:\WORK\Reused slot.txt',0
 old13 dd 0
 phantom_dir db 'B:\On drive B',0
 phantom_last db 'B:\On drive B\*6.txt',0
