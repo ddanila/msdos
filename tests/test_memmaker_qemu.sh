@@ -159,7 +159,7 @@ else
     fail "MemMaker status report"
     printf '%s\n' "$status"
 fi
-if ! mdir -b -i "$IMAGE" :: 2>/dev/null | grep -Eq 'MEMMAKER\.(MEM|SIZ)'; then
+if ! grep -Eq 'MEMMAKER\.(MEM|SIZ)' <<<"$(mdir -b -i "$IMAGE" :: 2>/dev/null)"; then
     ok "measurement handoff is removed after the final pass"
 else
     fail "stale MemMaker measurement handoff"

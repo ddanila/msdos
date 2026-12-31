@@ -275,13 +275,13 @@ else
 fi
 
 mode_sta_section=$(sed -n '/---MODE-STA---/,/MODE_STA_DONE/p' "$SERIAL_LOG")
-if echo "$mode_sta_section" | grep -qi "Status"; then
+if grep -qi "Status" <<<"$mode_sta_section"; then
     ok "MODE CON /STA (short synonym reports console status)"
 else
     fail "MODE CON /STA (expected console status output)"
 fi
 mode_stat_section=$(sed -n '/---MODE-STAT---/,/MODE_STAT_DONE/p' "$SERIAL_LOG")
-if echo "$mode_stat_section" | grep -qi "Status"; then
+if grep -qi "Status" <<<"$mode_stat_section"; then
     ok "MODE CON /STAT (short synonym reports console status)"
 else
     fail "MODE CON /STAT (expected console status output)"
@@ -524,7 +524,7 @@ fi
 echo ""
 echo "--- FIND stdin tests ---"
 
-if sed -n '/---FIND-STDIN---/,/---DIR-P---/p' "$SERIAL_LOG" | grep -qi "Hello World"; then
+if grep -qi "Hello World" <<<"$(sed -n '/---FIND-STDIN---/,/---DIR-P---/p' "$SERIAL_LOG")"; then
     ok "FIND from stdin (ECHO | FIND matched 'Hello World')"
 else
     fail "FIND from stdin (expected 'Hello World' in FIND output)"
@@ -539,7 +539,7 @@ else
     fail "DIR /P (batch hung — pagination pause may not have been dismissed)"
 fi
 
-if sed -n '/---DIR-P---/,/DIR_P_DONE/p' "$SERIAL_LOG" | grep -qi "COMMAND.*COM\|Directory of"; then
+if grep -qi "COMMAND.*COM\|Directory of" <<<"$(sed -n '/---DIR-P---/,/DIR_P_DONE/p' "$SERIAL_LOG")"; then
     ok "DIR /P (directory listing contains files)"
 else
     fail "DIR /P (expected file listing in DIR /P output)"
@@ -589,8 +589,7 @@ else
     fail "SORT did not produce the expected ascending records"
 fi
 
-if sed -n '/---TREE-FILES---/,/TREE_FILES_DONE/p' "$SERIAL_LOG" \
-    | grep -qi 'LEAF.TXT'; then
+if grep -qi 'LEAF.TXT' <<<"$(sed -n '/---TREE-FILES---/,/TREE_FILES_DONE/p' "$SERIAL_LOG")"; then
     ok "TREE /F /A traversed the fixture and listed its leaf file"
 else
     fail "TREE /F /A did not expose the fixture hierarchy"

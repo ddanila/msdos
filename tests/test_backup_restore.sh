@@ -270,8 +270,7 @@ else
     fail "RESTORE parser rejection matrix was incomplete"
 fi
 
-if sed -n '/---FC-SANITY---/,/FC_SANITY_DONE/p' "$SERIAL_LOG" \
-    | grep -qi 'no differences'; then
+if grep -qi 'no differences' <<<"$(sed -n '/---FC-SANITY---/,/FC_SANITY_DONE/p' "$SERIAL_LOG")"; then
     ok "FC /B independently confirmed identical binary payloads"
 else
     fail "FC /B did not execute its identical-file comparison contract"

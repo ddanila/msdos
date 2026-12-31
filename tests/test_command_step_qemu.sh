@@ -35,7 +35,7 @@ kill "$QEMU_PID" 2>/dev/null || true
 wait "$QEMU_PID" 2>/dev/null || true
 QEMU_PID=
 
-mtype -i "$IMAGE" ::ONE.TXT | grep -Fq ONE
+grep -Fq ONE <<<"$(mtype -i "$IMAGE" ::ONE.TXT)"
 ! mdir -i "$IMAGE" ::SKIP.TXT >/dev/null 2>&1
-mtype -i "$IMAGE" ::THREE.TXT | grep -Fq THREE
+grep -Fq THREE <<<"$(mtype -i "$IMAGE" ::THREE.TXT)"
 echo '  PASS: COMMAND /Y selectively executes /C batch lines'

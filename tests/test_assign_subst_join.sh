@@ -245,7 +245,7 @@ else
 fi
 
 assign_sta_section=$(sed -n '/---ASSIGN-STA---/,/ASSIGN_STA_DONE/p' "$SERIAL_LOG")
-if echo "$assign_sta_section" | grep -qi '^Original B: set to A:'; then
+if grep -qi '^Original B: set to A:' <<<"$assign_sta_section"; then
     ok "ASSIGN /STA short synonym reports B: redirected to A:"
 else
     fail "ASSIGN /STA did not report the active B:=A: mapping"

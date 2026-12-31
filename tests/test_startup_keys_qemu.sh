@@ -90,8 +90,8 @@ boot_with_key "$F8_IMAGE" f8 "$F8_SCREEN" \
     'Process line? [Y,N]' 'y+y+y+n' \
     'A>' 'n+l+p+r+o+b+e+dot+c+o+m+ret' \
     'NUMLOCK=OFF' ''
-mtype -i "$F8_IMAGE" ::CFGSTEP.TXT | grep -Fq YES
-mtype -i "$F8_IMAGE" ::FIRST.TXT | grep -Fq FIRST
+grep -Fq YES <<<"$(mtype -i "$F8_IMAGE" ::CFGSTEP.TXT)"
+grep -Fq FIRST <<<"$(mtype -i "$F8_IMAGE" ::FIRST.TXT)"
 ! mdir -i "$F8_IMAGE" ::SECOND.TXT >/dev/null 2>&1
 
 echo '  PASS: F5/Shift bypass startup menus and F8 steps selected CONFIG/AUTOEXEC lines'

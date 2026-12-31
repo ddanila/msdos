@@ -48,10 +48,10 @@ timeout 30 qemu-system-i386 -display none \
 set -e
 
 grep -Fq XCOPY_DOS6_DONE "$SERIAL"
-mtype -i "$IMAGE" ::DSTY/FILE.TXT | grep -Fq NEW
-mtype -i "$IMAGE" ::DSTN/FILE.TXT | grep -Fq OLD
-for dir in DSTENV DSTOVR; do mtype -i "$IMAGE" "::$dir/FILE.TXT" | grep -Fq NEW; done
-mtype -i "$IMAGE" ::ATTRDST/VISIBLE.TXT | grep -Fq VISIBLE
+grep -Fq NEW <<<"$(mtype -i "$IMAGE" ::DSTY/FILE.TXT)"
+grep -Fq OLD <<<"$(mtype -i "$IMAGE" ::DSTN/FILE.TXT)"
+for dir in DSTENV DSTOVR; do grep -Fq NEW <<<"$(mtype -i "$IMAGE" "::$dir/FILE.TXT")"; done
+grep -Fq VISIBLE <<<"$(mtype -i "$IMAGE" ::ATTRDST/VISIBLE.TXT)"
 ! mdir -i "$IMAGE" ::ATTRDST/HIDDEN.TXT >/dev/null 2>&1
 ! mdir -i "$IMAGE" ::ATTRDST/SYSTEM.TXT >/dev/null 2>&1
 echo '  PASS: XCOPY /Y, /-Y, COPYCMD precedence, and hidden/system exclusion'

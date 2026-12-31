@@ -117,7 +117,7 @@ else
 fi
 
 if cmp -s "$SRC/BIOS/SYSMENU.OVL" <(mtype -i "$SYS_TARGET" ::SYSMENU.OVL 2>/dev/null) \
-    && mattrib -i "$SYS_TARGET" ::SYSMENU.OVL | grep -Eq 'SHR.*SYSMENU'; then
+    && grep -Eq 'SHR.*SYSMENU' <<<"$(mattrib -i "$SYS_TARGET" ::SYSMENU.OVL)"; then
     ok "SYS transferred and protected the CONFIG menu overlay"
 else
     fail "SYS did not transfer the CONFIG menu overlay exactly"

@@ -260,7 +260,7 @@ kill "$COMP_QEMU_PID" 2>/dev/null || true
 wait "$COMP_QEMU_PID" 2>/dev/null || true
 COMP_QEMU_PID=
 
-if [[ "$COMP_SCREEN_OK" -eq 1 ]] && mtype -i "$COMP_IMG" ::COMPY.OK 2>/dev/null | grep -q 'COMP_Y_DONE'; then
+if [[ "$COMP_SCREEN_OK" -eq 1 ]] && grep -q 'COMP_Y_DONE' <<<"$(mtype -i "$COMP_IMG" ::COMPY.OK 2>/dev/null)"; then
     ok "COMP Y response requested a new pair and final N returned to the batch"
 else
     fail "COMP real-console repeat workflow did not complete"

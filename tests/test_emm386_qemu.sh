@@ -93,7 +93,7 @@ if grep -q 'EMM386_OWNER_MODE_PASS' "$SERIAL_LOG" \
     && grep -q 'Available expanded memory pages' "$SERIAL_LOG" \
     && grep -q 'Total handles' "$SERIAL_LOG" \
     && grep -q 'Invalid parameter - OFF' "$SERIAL_LOG" \
-    && sed -n '/EMM386_AUTO_RELEASE_BEGIN/,/EMM386_AUTO_RELEASE_END/p' "$SERIAL_LOG" | grep -q 'EMM386 Inactive\.'; then
+    && grep -q 'EMM386 Inactive\.' <<<"$(sed -n '/EMM386_AUTO_RELEASE_BEGIN/,/EMM386_AUTO_RELEASE_END/p' "$SERIAL_LOG")"; then
     echo "  PASS: EMM386 driver API and complete runtime command grammar passed"
     exit 0
 fi

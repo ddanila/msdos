@@ -278,7 +278,7 @@ for i in "${!NAMES[@]}"; do
     fi
     if [[ "$name" == "VLABEL" ]]; then
         label=$(mlabel -i "$img" -s :: 2>/dev/null || echo "")
-        if echo "$label" | grep -qi "TEST"; then
+        if grep -qi "TEST" <<<"$label"; then
             ok "FORMAT /V:TEST volume label ('TEST' found in: $label)"
         else
             fail "FORMAT /V:TEST volume label (expected 'TEST', got: '$label')"
@@ -324,7 +324,7 @@ PYEOF
     fi
     if [[ "$name" == "SELECT" ]]; then
         label=$(mlabel -i "$img" -s :: 2>/dev/null || echo "")
-        if echo "$label" | grep -qi "SELTEST"; then
+        if grep -qi "SELTEST" <<<"$label"; then
             ok "FORMAT /SELECT /V:SELTEST volume label ('SELTEST' found in: $label)"
         else
             fail "FORMAT /SELECT /V:SELTEST volume label (expected 'SELTEST', got: '$label')"
@@ -332,7 +332,7 @@ PYEOF
     fi
     if [[ "$name" == "BACKUP" ]]; then
         label=$(mlabel -i "$img" -s :: 2>/dev/null || echo "")
-        if echo "$label" | grep -qi "BKP"; then
+        if grep -qi "BKP" <<<"$label"; then
             ok "FORMAT /BACKUP /V:BKP suppresses insertion prompt and writes exact label"
         else
             fail "FORMAT /BACKUP /V:BKP (expected BKP label, got: '$label')"
@@ -340,7 +340,7 @@ PYEOF
     fi
     if [[ "$name" == "AUTOTEST" ]]; then
         label=$(mlabel -i "$img" -s :: 2>/dev/null || echo "")
-        if echo "$label" | grep -qi "no label"; then
+        if grep -qi "no label" <<<"$label"; then
             ok "FORMAT /AUTOTEST /V:AUTO leaves the unattended disk unlabeled"
         else
             fail "FORMAT /AUTOTEST /V:AUTO (expected no label, got: '$label')"
@@ -374,7 +374,7 @@ fi
 _tn_selected=0
 for _n in "${NAMES[@]}"; do [[ "$_n" == "TN" ]] && _tn_selected=1 && break; done
 if [[ $_tn_selected -eq 1 ]]; then
-    if sed -n '/---FORMAT-TN---/,/FORMAT_TN_DONE/p' "$SERIAL_LOG" | grep -qi "Parameters not supported" \
+    if grep -qi "Parameters not supported" <<<"$(sed -n '/---FORMAT-TN---/,/FORMAT_TN_DONE/p' "$SERIAL_LOG")" \
         && grep -q 'FORMAT_TN_NONZERO' "$SERIAL_LOG"; then
         ok "FORMAT /T:80 /N:9 (drive-specific rejection asserted)"
     else
@@ -401,7 +401,7 @@ with open(sys.argv[1], 'rb') as f:
 print((word >> 4) & 0xFFF if cluster & 1 else word & 0xFFF)
 PYEOF
 )
-    if [[ "$c_entry" == 0 ]] && ! sed -n '/---FORMAT-SWITCHC---/,/FORMAT_SWITCHC_DONE/p' "$SERIAL_LOG" | grep -q 'Invalid switch'; then
+    if [[ "$c_entry" == 0 ]] && ! grep -q 'Invalid switch' <<<"$(sed -n '/---FORMAT-SWITCHC---/,/FORMAT_SWITCHC_DONE/p' "$SERIAL_LOG")"; then
         ok "FORMAT /C retests and releases a readable cluster previously marked bad"
     else
         fail "FORMAT /C bad-cluster retest contract (entry=$c_entry)"
@@ -411,7 +411,7 @@ fi
 _z_selected=0
 for _n in "${NAMES[@]}"; do [[ "$_n" == "SWITCHZ" ]] && _z_selected=1 && break; done
 if [[ $_z_selected -eq 1 ]]; then
-    if sed -n '/---FORMAT-SWITCHZ---/,/FORMAT_SWITCHZ_DONE/p' "$SERIAL_LOG" | grep -q 'Invalid switch - /Z' \
+    if grep -q 'Invalid switch - /Z' <<<"$(sed -n '/---FORMAT-SWITCHZ---/,/FORMAT_SWITCHZ_DONE/p' "$SERIAL_LOG")" \
         && ! grep -q 'FORMAT_SWITCHZ_NONZERO' "$SERIAL_LOG"; then
         ok "FORMAT /Z prints its exact rejection and preserves historical zero status"
     else

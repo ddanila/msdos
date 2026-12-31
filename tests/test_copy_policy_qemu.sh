@@ -41,7 +41,7 @@ set -e
 
 grep -Fq COPY_POLICY_DONE "$SERIAL"
 for name in Y ENV OVERRIDE; do
-    mtype -i "$IMAGE" "::$name.TXT" | grep -Fq NEW
+    grep -Fq NEW <<<"$(mtype -i "$IMAGE" "::$name.TXT")"
 done
-mtype -i "$IMAGE" ::N.TXT | grep -Fq OLD
+grep -Fq OLD <<<"$(mtype -i "$IMAGE" ::N.TXT)"
 echo '  PASS: COPY /Y, /-Y, COPYCMD, and command-line precedence'
