@@ -4,7 +4,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 INPUT="${FLOPPY_IMAGE:-$ROOT/out/floppy.img}"
 COMMAND_IMAGE="${COMMAND_IMAGE:-$ROOT/src/CMD/COMMAND/COMMAND.COM}"
 test -f "$INPUT"
-for tool in nasm mcopy mdel mtype timeout qemu-system-i386 rg shasum; do
+for tool in nasm mcopy mdel mtype timeout qemu-system-i386 shasum; do
     command -v "$tool" >/dev/null
 done
 RUN=$(mktemp -d "$ROOT/out/command-int2e-owner.XXXXXX")
@@ -47,12 +47,12 @@ for mode in LOW HIGH; do
         -device isa-debug-exit,iobase=0xf4,iosize=0x04 > "$prefix.log" 2>&1 || result=$?
     if [[ "$variant" == good ]]; then
         [[ "$result" == 33 ]]
-        rg -q 'COMMAND_INT2E_OWNER_PASS' "$prefix.log"
-        ! rg -q 'COMMAND_INT2E_OWNER_FAIL' "$prefix.log"
+        grep -q 'COMMAND_INT2E_OWNER_PASS' "$prefix.log"
+        ! grep -q 'COMMAND_INT2E_OWNER_FAIL' "$prefix.log"
     else
         [[ "$result" == 35 ]]
-        rg -q 'COMMAND_INT2E_OWNER_FAIL' "$prefix.log"
-        ! rg -q 'COMMAND_INT2E_OWNER_PASS' "$prefix.log"
+        grep -q 'COMMAND_INT2E_OWNER_FAIL' "$prefix.log"
+        ! grep -q 'COMMAND_INT2E_OWNER_PASS' "$prefix.log"
     fi
     echo "PASS: $variant DOS=$mode"
 done

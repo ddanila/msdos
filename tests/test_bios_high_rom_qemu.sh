@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-for tool in nasm mcopy qemu-system-i386 timeout rg; do
-    command -v "$tool" >/dev/null
+for tool in nasm mcopy qemu-system-i386 timeout; do
+    command -v "$tool" >/dev/null || { echo "ERROR: missing $tool"; exit 1; }
 done
 test -f "$ROOT/out/floppy.img"
 scratch=$(mktemp -d "$ROOT/out/bios-high-rom.XXXXXX")
@@ -42,7 +42,7 @@ for mode in LOW HIGH VECTOR_LOW VECTOR_HIGH IRET_LOW IRET_HIGH TIMER_LOW TIMER_H
         -device isa-debug-exit,iobase=0xf4,iosize=0x04 \
         -drive "if=floppy,index=0,format=raw,file=$scratch/$mode.img,cache=writethrough" \
         > "$scratch/$mode.log" 2>&1 || true
-    if ! rg -q 'BIOS_HIGH_ROM_PASS' "$scratch/$mode.log"; then
+    if ! grep -q 'BIOS_HIGH_ROM_PASS' "$scratch/$mode.log"; then
         echo "FAIL: $mode BIOS ROM-return boundary; evidence: $scratch"
         sed -n '1,120p' "$scratch/$mode.log"
         exit 1
@@ -65,8 +65,8 @@ timeout 15 qemu-system-i386 -display none -monitor none \
     -device isa-debug-exit,iobase=0xf4,iosize=0x04 \
     -drive "if=floppy,index=0,format=raw,file=$scratch/$negative.img,cache=writethrough" \
     > "$scratch/$negative.log" 2>&1 || true
-if ! rg -q 'BIOS_HIGH_ROM_BEGIN' "$scratch/$negative.log" \
-    || rg -q 'BIOS_HIGH_ROM_PASS' "$scratch/$negative.log"; then
+if ! grep -q 'BIOS_HIGH_ROM_BEGIN' "$scratch/$negative.log" \
+    || grep -q 'BIOS_HIGH_ROM_PASS' "$scratch/$negative.log"; then
     echo "FAIL: missing-A20-restore control was not rejected after probe startup: $scratch"
     exit 1
 fi
