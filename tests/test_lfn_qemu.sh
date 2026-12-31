@@ -59,7 +59,7 @@ PY
     echo "Testing drive $drive"
     status=0
     timeout 30 qemu-system-i386 -display none -monitor none -m 4 -boot a \
-        -drive if=floppy,format=raw,file="$img",cache=writethrough "${extra[@]}" \
+        -drive if=floppy,format=raw,file="$img",cache=writethrough ${extra[@]+"${extra[@]}"} \
         -serial stdio -no-reboot -device isa-debug-exit,iobase=0xf4,iosize=0x04 \
         >"$work/log" 2>&1 || status=$?
     cat "$work/log"

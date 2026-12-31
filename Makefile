@@ -1542,8 +1542,22 @@ package-dwed:
 test-dwed-package:
 	python3 tests/test_dwed_package.py --build "$(DWED_BUILD)"
 
-# What CI runs for a push or a pull request: the checks without an emulator
-# and a few DOS boots.
+.PHONY: test-lfn-qemu lfn-floppy test-lfn-vc-qemu
+ifeq ($(FLOPPY_IMAGE),)
+test-lfn-qemu test-lfn-vc-qemu: deploy
+endif
+
+# Random operations with write errors and simulated power failures. More of
+# them: make test-lfn-stress-qemu LFN_STRESS="--first 100 --seeds 10"
+.PHONY: test-lfn-stress-qemu
+LFN_STRESS ?=
+test-lfn-stress-qemu: deploy lfn
+	python3 tests/test_lfn_stress_qemu.py $(LFN_STRESS)
+
+test: lfn test-lfn-qemu test-lfn-stress-qemu
+
+# What CI runs for a push or a pull request: the checks without an emulator,
+# a few DOS boots, and a short LFN stress run.
 TEST_FAST := test-baltic-country-contract test-baltic-country-records \
     test-baltic-cpi test-baltic-font-sources test-baltic-keyboard-contract \
     test-baltic-keyboard-records test-batch-oracles test-choice \
@@ -1562,20 +1576,18 @@ TEST_FAST := test-baltic-country-contract test-baltic-country-records \
     test-ru-font-sources test-ru-keyboard-records \
     test-runtime-coverage-manifest test-szdd-tool \
     test-utility-parser-coverage-manifest test-vc-memory-report
-TEST_FAST += test-label test-int21-file-memory-qemu test-int21-path-errors-qemu
+TEST_FAST += test-label test-int21-file-memory-qemu test-int21-path-errors-qemu \
+    test-lfn-qemu test-lfn-stress-qemu
 .PHONY: test-fast
+test-fast: LFN_STRESS = --seeds 1 --steps 120
 # Wait for the build: some of these tests read files that it writes.
 $(TEST_FAST): | $(KVIKDOS_SOFT_BIN) deploy
-test-fast: $(TEST_FAST)
+test-fast: $(TEST_FAST) lfn
 	bash tests/run_tests.sh
-
-.PHONY: test-lfn-qemu lfn-floppy test-lfn-vc-qemu
-ifeq ($(FLOPPY_IMAGE),)
-test-lfn-qemu test-lfn-vc-qemu: deploy
-endif
 
 test-lfn-qemu: lfn
 	bash tests/test_lfn_qemu.sh
+	bash tests/test_lfn_edge_qemu.sh
 
 lfn-floppy: deploy lfn
 	@set -e; image=$$(mktemp "$(OUT)/lfn.XXXXXX"); \

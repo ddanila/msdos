@@ -53,9 +53,51 @@ static int legal(const char *s)
     const char *p;
     if (!*s || strlen(s) > MAX_NAME) return 0;
     for (p = s; *p; ++p)
-        if ((byte)*p < 32 || (byte)*p == 127 || ((byte)*p >= 128 && !page) ||
+        if ((byte)*p < 32 || (byte)*p == 127 ||
             strchr("\\/:*?\"<>|", *p)) return 0;
     return p[-1] != '.' && p[-1] != ' ';
+}
+
+/* Without a conversion table only ASCII can be written as UTF-16. Existing
+ * entries stay reachable by an alias with any OEM bytes. */
+static int encodable(const char *s)
+{
+    if (!page)
+        for (; *s; ++s)
+            if ((byte)*s >= 128) return 0;
+    return 1;
+}
+
+/* DOS takes a component for a character device by its name up to the first
+ * dot, in any directory. A new file must not use the name of a port either,
+ * whether or not its driver is loaded. */
+static int device(const char *leaf, int create)
+{
+    char name[9];
+    const byte far *dev;
+    union REGS r;
+    struct SREGS seg;
+    unsigned i, links;
+    memset(name, ' ', 8);
+    for (i = 0; leaf[i] && leaf[i] != '.'; ++i) {
+        if (i < 8) name[i] = toupper(leaf[i]);
+        else if (leaf[i] != ' ') return 0;
+    }
+    if (*name == ' ') return 0;
+    if (create && isdigit(name[3]) && name[4] == ' ' &&
+        (!memcmp(name, "COM", 3) || !memcmp(name, "LPT", 3))) return 1;
+    segread(&seg);
+    r.h.ah = 0x52;
+    intdosx(&r, &r, &seg);
+    dev = MK_FP(seg.es, r.x.bx + 0x22);
+    for (links = 0; FP_OFF(dev) != 0xffff && links < 256; ++links) {
+        if (dev[5] & 0x80) {
+            for (i = 0; i < 8 && dev[10 + i] == (byte)name[i]; ++i) {}
+            if (i == 8) return 1;
+        }
+        dev = *(const byte far * far *)dev;
+    }
+    return 0;
 }
 
 static int alias_char(char ch)
@@ -69,6 +111,7 @@ static int make_alias(struct path *p)
     char base[9], ext[5], tail[8], *a = p->entry.alias;
     unsigned n = 0, e = 0, serial, prefix;
     int simple = 1, rc;
+    if (device(s, 1)) return DENIED;
     while (*s && s != dot) {
         if (*s != '.' && *s != ' ' && n < 8) {
             if (!alias_char(*s)) simple = 0;
@@ -87,11 +130,6 @@ static int make_alias(struct path *p)
         }
     }
     ext[e] = 0;
-    if (!strcmp(base, "CON") || !strcmp(base, "NUL") ||
-        !strcmp(base, "AUX") || !strcmp(base, "PRN") ||
-        !strcmp(base, "CLOCK$") ||
-        (n == 4 && isdigit(base[3]) &&
-         (!strncmp(base,"LPT",3) || !strncmp(base,"COM",3)))) return DENIED;
     if (simple) {
         strcpy(a, base);
         strcat(a, ext);
@@ -109,6 +147,22 @@ static int make_alias(struct path *p)
         if (rc) return rc;
     }
     return DENIED;
+}
+
+/* DOS operations on a path through a JOIN act on another drive than the
+ * one whose directory records we read. */
+static int joined(struct path *p)
+{
+    static char real[128];
+    union REGS r;
+    struct SREGS seg;
+    segread(&seg);
+    seg.es = seg.ds;
+    r.x.ax = 0x6000;
+    r.x.si = (unsigned)p->sfn;
+    r.x.di = (unsigned)real;
+    intdosx(&r, &r, &seg);
+    return !r.x.cflag && toupper(*real) != *p->sfn;
 }
 
 enum mode { EXISTING, CREATE, PATTERN, CANONICAL };
@@ -147,7 +201,10 @@ static int resolve(struct path *p, enum mode mode)
             if (end > full) --end;
         } else if (strcmp(s, ".")) {
             len = strlen(s);
-            if (len > MAX_NAME) return BAD_PATH;
+            /* DOS ignores trailing dots. In a pattern they are significant. */
+            if (next || mode != PATTERN)
+                while (len && (s[len - 1] == '.' || s[len - 1] == ' ')) --len;
+            if (!len || len > MAX_NAME) return BAD_PATH;
             if (end != full) *end++ = '\\';
             memmove(end, s, len);
             end += len;
@@ -176,11 +233,12 @@ static int resolve(struct path *p, enum mode mode)
             p->exists = 0;
             memset(&p->entry, 0, sizeof(p->entry));
             strcpy(p->entry.name, s);
-            rc = make_alias(p);
+            rc = encodable(s) ? make_alias(p) : BAD_PATH;
         }
         if (rc) return next && rc == NOT_FOUND ? BAD_PATH : rc;
         if (append(p->sfn, p->entry.alias, sizeof(p->sfn)) ||
             append(p->lfn, p->entry.name, sizeof(p->lfn))) return BAD_PATH;
+        if (p->exists && (p->entry.raw[11] & 16) && joined(p)) return UNSUPPORTED;
         if (!next) break;
         if (!(p->entry.raw[11] & 16)) return BAD_PATH;
         dir = word(p->entry.raw + 26);
@@ -197,6 +255,25 @@ struct search {
     char pattern[256];
 };
 static struct search searches[SEARCHES];
+/* Set by the hook when the application has called DOS in between. */
+static unsigned touched;
+/* Drive number + 1 still mounted from the last search step, and its time. */
+static unsigned warm, warm_tick;
+
+static unsigned ticks(void)
+{
+    return *(volatile unsigned far *)MK_FP(0x40, 0x6c);
+}
+
+/* A process ended by Ctrl-C or a critical error does not pass the hook.
+ * Its PSP no longer owns the memory block in front of it. */
+static int live(unsigned owner)
+{
+    const byte far *block = MK_FP(owner - 1, 0);
+    return *(const unsigned far *)MK_FP(owner, 0) == 0x20cd &&
+        (*block == 'M' || *block == 'Z') &&
+        *(const unsigned far *)(block + 1) == owner;
+}
 
 static unsigned psp(void)
 {
@@ -206,20 +283,29 @@ static unsigned psp(void)
     return r.x.bx;
 }
 
+/* As in DOS, '?' may match nothing before a dot or at the end, and a dot
+ * before the wildcards of an extension matches a name without one. */
 static int matches(const char *pat, const char *s)
 {
     const char *star = NULL, *retry = NULL;
+    int bare = !strchr(s, '.');
     if (!strcmp(pat, "*.*")) return 1;
     while (*s) {
         if (*pat == '*') { star = ++pat; retry = s; }
-        else if (*pat == '?' || fold(*pat) == fold(*s)) {
+        else if (*pat == '?') {
+            ++pat;
+            if (*s != '.') ++s;
+        } else if (fold(*pat) == fold(*s)) {
             ++pat;
             ++s;
         } else if (star) { pat = star; s = ++retry; }
         else return 0;
     }
-    while (*pat == '*') ++pat;
-    return !*pat || !strcmp(pat, ".*");
+    while (*pat == '*' || *pat == '?') ++pat;
+    if (!*pat || !strcmp(pat, ".*")) return 1;
+    if (*pat++ != '.' || !bare) return 0;
+    while (*pat == '*' || *pat == '?') ++pat;
+    return !*pat;
 }
 
 /* The DOS clock has no time zone. Use its wall time for FILETIME, with
@@ -255,11 +341,17 @@ static int find(struct frame far *f, unsigned fn)
     int rc;
     if (fn != 0xa1 && f->si > 1) return UNSUPPORTED;
     if (fn == 0x4e) {
-        if (f->cx & 8) return UNSUPPORTED;
+        /* Labels are not reported. Refuse only a search for nothing else. */
+        if ((f->cx & 0x800) || (f->cx & 255) == 8) return UNSUPPORTED;
         rc = resolve(&from, PATTERN);
         if (rc) return rc;
         for (h = 0; h < SEARCHES && searches[h].owner; ++h) {}
-        if (h == SEARCHES) return 4;
+        if (h == SEARCHES) {
+            while (h)
+                if (!live(searches[--h].owner)) searches[h].owner = 0;
+            while (h < SEARCHES && searches[h].owner) ++h;
+            if (h == SEARCHES) return 4;
+        }
         q = &searches[h];
         q->drive = vol.drive;
         q->exhausted = 0;
@@ -272,8 +364,13 @@ static int find(struct frame far *f, unsigned fn)
         q = &searches[h];
         if (fn == 0xa1) { q->owner = 0; return 0; }
         if (q->exhausted) return 18;
-        rc = mount(q->drive);
-        if (rc) return rc;
+        /* Consecutive steps can share the volume and the cached sector. The
+         * time limit is for media changes, which DOS cannot see either. */
+        if (touched || warm != q->drive + 1 || ticks() - warm_tick > 18) {
+            warm = 0;
+            rc = mount(q->drive);
+            if (rc) return rc;
+        }
     }
     while (!(rc = next_item(&q->cur, &match))) {
         attr = match.raw[11];
@@ -293,8 +390,11 @@ static int find(struct frame far *f, unsigned fn)
         f->ax = fn == 0x4e ? h + 1 : 0;
         f->cx = 0;
         q->owner = owner;
+        warm = q->drive + 1;
+        warm_tick = ticks();
         return 0;
     }
+    warm = 0;
     q->exhausted = 1;
     return rc == 18 && fn == 0x4e ? NOT_FOUND : rc;
 }
@@ -374,13 +474,16 @@ static int extend_directory(struct path *p)
     return rc;
 }
 
+/* Give a file that DOS has created or renamed its long name. A file without
+ * one can still show another: slots left by a write error, or the old name of
+ * this file, fit when the checksum happens to be the same. Remove them. */
 static int add_name(struct path *p)
 {
     int rc;
-    if (!strcmp(p->leaf, p->entry.alias)) return 0;
     flush();
     rc = lookup(p->parent, p->entry.alias, &match);
     if (rc || strcmp(match.alias, p->entry.alias)) return IO_ERROR;
+    if (!strcmp(p->leaf, p->entry.alias)) return match.count ? detach(&match) : 0;
     rc = attach(p->parent, &match, p->leaf);
     if (rc == 112 && p->parent) {
         rc = extend_directory(p);
@@ -389,13 +492,76 @@ static int add_name(struct path *p)
     return rc;
 }
 
+/* Make sure that add_name will find room, before DOS renames the file. */
+static int reserve(struct path *p, const struct item *own)
+{
+    struct place slots[SLOTS + 1];
+    int rc;
+    if (!strcmp(p->leaf, p->entry.alias)) return 0;
+    rc = find_run(p->parent, (strlen(p->leaf) + 12) / 13,
+                  own ? &own->slots[own->count] : NULL, slots);
+    return rc == 112 && p->parent ? extend_directory(p) : rc;
+}
+
+/* Remove a new file or directory, with a name already attached to it. */
+static void discard(struct path *p, unsigned fn)
+{
+    int rc;
+    flush();
+    rc = lookup(p->parent, p->entry.alias, &match);
+    if (simple(fn, p->sfn, NULL, NULL)) return;
+    flush();
+    if (!rc && !strcmp(match.alias, p->entry.alias)) detach(&match);
+}
+
+/* DOS writes the attributes in the SFT to the directory on close, so a new
+ * file gets its read-only bit there. Clear the "clean" flag as well: then
+ * the entry is updated even if the application writes nothing. */
+static void set_readonly(unsigned handle)
+{
+    union REGS r;
+    struct SREGS seg;
+    byte far *p;
+    segread(&seg);
+    r.x.ax = 0x1220;
+    r.x.bx = handle;
+    int86x(0x2f, &r, &r, &seg);
+    if (r.x.cflag) return;
+    r.x.bx = *(byte far *)MK_FP(seg.es, r.x.di);
+    r.x.ax = 0x1216;
+    int86x(0x2f, &r, &r, &seg);
+    if (r.x.cflag) return;
+    p = MK_FP(seg.es, r.x.di);
+    p[4] |= 1;
+    p[5] &= ~0x40;
+}
+
+static int open_dos(struct frame far *f, char *path, unsigned action)
+{
+    union REGS r;
+    r.x.ax = 0x6c00;
+    r.x.bx = f->bx & 0x70ff;
+    r.x.cx = f->cx;
+    r.x.dx = action;
+    r.x.si = (unsigned)path;
+    intdos(&r, &r);
+    if (r.x.cflag) return r.x.ax;
+    f->ax = r.x.ax;
+    f->cx = r.x.cx;
+    return 0;
+}
+
 static int open_file(struct frame far *f)
 {
     union REGS r;
     int rc;
-    unsigned action = f->dx;
+    unsigned action = f->dx, attr = f->cx;
+    char *leaf;
     if (action & ~0x13 || (action & 3) == 3 || (f->bx & 7) > 2 ||
         (f->bx & 0x70) > 0x40) return 12;
+    leaf = strrchr(input, '\\');
+    leaf = leaf ? leaf + 1 : input[1] == ':' ? input + 2 : input;
+    if (device(leaf, 0)) return open_dos(f, leaf, action);
     rc = resolve(&from, action & 16 ? CREATE : EXISTING);
     if (rc) return rc;
     if (from.exists && !(action & 3)) return 80;
@@ -403,58 +569,85 @@ static int open_file(struct frame far *f)
         /* No open SFT may refer to a directory slot while we place its
          * long name. Create exclusively, close, then reopen by alias. */
         r.x.ax = 0x5b00;
-        r.x.cx = f->cx & 0x27;
+        r.x.cx = attr & 0x26;     /* read-only would refuse the reopen */
         r.x.dx = (unsigned)from.sfn;
         intdos(&r, &r);
         if (r.x.cflag) return r.x.ax;
         r.x.bx = r.x.ax;
         r.h.ah = 0x3e;
         intdos(&r, &r);
-        if (r.x.cflag) return r.x.ax;
-        rc = add_name(&from);
+        rc = r.x.cflag ? r.x.ax : add_name(&from);
+        if (!rc) rc = open_dos(f, from.sfn, 1);
         if (rc) {
-            simple(0x4100, from.sfn, NULL, NULL);
+            discard(&from, 0x4100);
             return rc;
         }
+        if (attr & 1) set_readonly(f->ax);
+        f->cx = 2;
+        return 0;
     }
-    r.x.ax = 0x6c00;
-    r.x.bx = f->bx & 0x70ff;
-    r.x.cx = f->cx;
-    r.x.dx = from.exists ? action & 3 : 1;
-    r.x.si = (unsigned)from.sfn;
-    intdos(&r, &r);
-    if (r.x.cflag) return r.x.ax;
-    f->ax = r.x.ax;
-    f->cx = from.exists ? r.x.cx : 2;
-    return 0;
+    return open_dos(f, from.sfn, action & 3);
+}
+
+/* After a failed move DOS may have put the short entry back in another
+ * slot, away from its long name. Write the name again next to it. */
+static void restore_name(void)
+{
+    int rc;
+    flush();
+    if (lookup(from.parent, from.entry.alias, &match) ||
+        strcmp(match.alias, from.entry.alias) ||
+        match.count == from.entry.count ||
+        !strcmp(from.entry.name, from.entry.alias)) return;
+    rc = attach(from.parent, &match, from.entry.name);
+    if (!rc) detach(&from.entry);
+    /* In a full directory only the slots of the old name have room for it. */
+    else if (rc == 112 && !detach(&from.entry))
+        attach(from.parent, &match, from.entry.name);
 }
 
 static int rename_file(struct frame far *f)
 {
-    int rc;
+    int rc, own;
     rc = resolve(&from, EXISTING);
     if (rc) return rc;
     rc = copy_in(MK_FP(f->es, f->di));
     if (!rc) rc = resolve(&to, CREATE);
     if (rc) return rc;
     if (*from.sfn != *to.sfn) return 17;
-    if (to.exists || !*from.leaf) return DENIED;
-    rc = simple(0x5600, from.sfn, to.sfn, NULL);
+    if (!*from.leaf || !*to.leaf) return DENIED;
+    /* The new name can lead to the file itself: another letter case, or
+     * its alias. Then only the long name changes. */
+    own = to.exists && to.parent == from.parent &&
+        same(to.entry.slots[to.entry.count], from.entry.slots[from.entry.count]);
+    if (to.exists && !own) return DENIED;
+    rc = reserve(&to, to.parent == from.parent ? &from.entry : NULL);
     if (rc) return rc;
+    if (!own) {
+        rc = simple(0x5600, from.sfn, to.sfn, NULL);
+        if (rc) return rc;
+    }
     rc = add_name(&to);
     if (rc) {
-        simple(0x5600, to.sfn, from.sfn, NULL);
+        if (!own) {
+            simple(0x5600, to.sfn, from.sfn, NULL);
+            restore_name();
+        }
         return rc;
     }
+    /* The file has its new name. An error here leaves only unused slots. */
     flush();
-    return detach(&from.entry);
+    detach(&from.entry);
+    return 0;
 }
 
-unsigned __cdecl service(struct frame far *f)
+unsigned __cdecl service(struct frame far *f, unsigned called)
 {
     unsigned fn = f->ax & 255, attr = f->cx, drive;
     int rc;
     char *result;
+    touched = called;
+    if (f->ax != 0x714f) warm = 0;
     if ((f->ax >> 8) != 0x71) {
         unsigned i, owner = psp();
         for (i = 0; i < SEARCHES; ++i)
@@ -509,7 +702,7 @@ unsigned __cdecl service(struct frame far *f)
         rc = simple(0x3900, from.sfn, NULL, NULL);
         if (rc) return rc;
         rc = add_name(&from);
-        if (rc) simple(0x3a00, from.sfn, NULL, NULL);
+        if (rc) discard(&from, 0x3a00);
         return rc;
     case 0x3b: return simple(0x3b00, from.sfn, NULL, NULL);
     case 0x41: case 0x3a:
@@ -517,7 +710,8 @@ unsigned __cdecl service(struct frame far *f)
         rc = simple(fn << 8, from.sfn, NULL, NULL);
         if (rc) return rc;
         flush();
-        return detach(&from.entry);
+        detach(&from.entry);
+        return 0;
     case 0x43:
         if ((f->bx & 255) > 1) return UNSUPPORTED;
         rc = simple(0x4300 | (f->bx & 255), from.sfn, NULL, &attr);
@@ -527,9 +721,17 @@ unsigned __cdecl service(struct frame far *f)
     return UNSUPPORTED;
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
     union REGS r;
+    (void)argv;
+    if (argc > 1) {
+        puts("Adds long filename services (INT 21h/71h) for FAT12 and FAT16 drives.\n\n"
+             "LFN\n\n"
+             "Stays resident until the computer restarts. Experimental: back up your\n"
+             "disks, and do not combine it with delayed writes in SMARTDRV.");
+        return 0;
+    }
     r.x.ax = 0x71ff;
     r.x.bx = 0x4c46;
     intdos(&r, &r);

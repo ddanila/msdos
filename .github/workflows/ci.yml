@@ -31,7 +31,7 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           make -C kvikdos kvikdos-soft
           ./jwasm/build.sh
-          make -j"$(nproc)" -Otarget deploy
+          make -j"$(nproc)" -Otarget deploy lfn
       - name: Fast tests
         run: make -j"$(nproc)" -Otarget test-fast
 

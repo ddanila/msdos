@@ -110,6 +110,10 @@ static int mount(unsigned drive)
     bytes = (vol.clusters + 2UL) * (vol.fat16 ? 2 : 3);
     if (!vol.fat16) bytes = (bytes + 1) / 2;
     if (bytes > vol.sectors_per_fat * 512UL) return UNSUPPORTED;
+    /* Without a geometry fat_volume_get uses INT 25h. Its raw INT 13h path
+     * takes the DOS drive for a BIOS unit, which is wrong for the logical
+     * B: of a single-floppy machine. */
+    vol.sectors_per_track = 0;
     return 0;
 }
 
@@ -208,12 +212,13 @@ static int safe_alias(const byte *raw)
 }
 
 /* Accept only complete, correctly ordered UTF-16 chains tied to the
- * following alias. Unrepresentable names remain accessible by alias. */
+ * following alias. A name outside the code page is shown by its alias but
+ * keeps its slots, so that deleting or renaming the file removes them. */
 static int next_item(struct cursor *c, struct item *it)
 {
     struct place p;
     unsigned left = 0, count = 0, sum = 0, i, ch, idx;
-    int rc, valid = 0, padding;
+    int rc, shown = 0, padding;
     byte *r;
     while (!(rc = next_slot(c, &p))) {
         r = sector + p.off;
@@ -225,7 +230,7 @@ static int next_item(struct cursor *c, struct item *it)
                 if (!count || count > SLOTS) { count = 0; continue; }
                 sum = r[13];
                 it->name[count * 13] = 0;
-                valid = 1;
+                shown = 1;
             }
             if (!count || !left || (*r & ~0x40) != left ||
                 r[12] || r[13] != sum || word(r + 26)) {
@@ -238,14 +243,14 @@ static int next_item(struct cursor *c, struct item *it)
                 idx = (left - 1) * 13 + i;
                 ch = word(r + offsets[i]);
                 if (padding) {
-                    if (ch != 0xffff) valid = 0;
+                    if (ch != 0xffff) shown = 0;
                 } else if (!ch && left == count && i) {
                     padding = 1;
                     it->name[idx] = 0;
                 } else {
                     ch = oem(ch);
                     if (ch < 32 || ch == 127 || idx >= MAX_NAME ||
-                        strchr("\\/:*?\"<>|", ch)) valid = 0;
+                        strchr("\\/:*?\"<>|", ch)) shown = 0;
                     it->name[idx] = (char)ch;
                 }
             }
@@ -256,10 +261,9 @@ static int next_item(struct cursor *c, struct item *it)
         memcpy(it->raw, r, 32);
         unpack(it->alias, r);
         if (*it->alias == 5) *it->alias = (char)0xe5;
-        if (!count || left || !valid || checksum(r) != sum || *r == '.') {
-            count = 0;
-            strcpy(it->name, it->alias);
-        }
+        if (!count || left || checksum(r) != sum || *r == '.')
+            count = shown = 0;
+        if (!shown) strcpy(it->name, it->alias);
         it->slots[count] = p;
         it->count = count;
         return 0;
@@ -278,9 +282,10 @@ static int lookup(unsigned dir, const char *name, struct item *it)
     return rc == 18 ? NOT_FOUND : rc;
 }
 
-/* A complete name needs at most 21 records (three sectors). A rename
- * can touch both the old and new ranges. Stage and verify all changes
- * before writing, retaining the original sectors for I/O error rollback. */
+/* A complete name needs at most 21 records (three sectors), and the old
+ * short entry can be in a fourth. Stage and verify all changes before
+ * writing, retaining the original sectors for I/O error rollback. Sectors
+ * are written in the order in which they were first edited. */
 struct change {
     DWORD block;
     byte before[512], after[512];
@@ -315,10 +320,10 @@ static int commit_records(void)
     for (i = 0; i < used; ++i) {
         s = &changes[i];
         if (abs_write(vol.drive, s->block, 1, s->after)) {
-            while (i) {
-                s = &changes[--i];
-                abs_write(vol.drive, s->block, 1, s->before);
-            }
+            /* Undo in reverse, so that the short entry never disappears.
+             * The failed sector itself may have been written in part. */
+            for (++i; i--;)
+                abs_write(vol.drive, changes[i].block, 1, changes[i].before);
             return IO_ERROR;
         }
     }
@@ -346,36 +351,57 @@ static int same(struct place a, struct place b)
     return a.block == b.block && a.off == b.off;
 }
 
-/* The short entry has already been created or renamed and closed by DOS.
- * Never overwrite another live record, including an unrecognized LFN. */
-static int attach(unsigned dir, struct item *it, const char *name)
+/* Find consecutive free slots for a name of `count` records and its short
+ * entry. The slot of that entry counts as free, because it moves. */
+static int find_run(unsigned dir, unsigned count, const struct place *own,
+                    struct place *slots)
 {
-    unsigned count = (strlen(name) + 12) / 13, i, run = 0;
     struct cursor cur;
-    struct place slots[SLOTS + 1], p, original = it->slots[it->count];
+    struct place p;
+    unsigned run = 0;
     byte *r;
     int rc;
-    used = 0;
-    if (!count) return 0;
     begin(&cur, dir);
     while (!(rc = next_slot(&cur, &p))) {
         r = sector + p.off;
-        if (*r && *r != 0xe5 && !same(p, original)) {
+        if (*r && *r != 0xe5 && !(own && same(p, *own))) {
             run = 0;
             continue;
         }
         slots[run++] = p;
-        if (run == count + 1) break;
+        if (run == count + 1) return 0;
     }
-    if (rc) return rc == 18 ? 112 : rc;
-    r = edit(original);
-    if (!r || memcmp(r, it->raw, 32)) return IO_ERROR;
-    *r = 0xe5;
-    for (i = 0; i <= count; ++i) {
+    return rc == 18 ? 112 : rc;
+}
+
+/* The short entry has already been created or renamed and closed by DOS.
+ * Never overwrite another live record, including an unrecognized LFN.
+ * Edit the new short entry first and the old one last. If the power fails
+ * between two sectors, the file then has two entries instead of none. */
+static int attach(unsigned dir, struct item *it, const char *name)
+{
+    unsigned count = (strlen(name) + 12) / 13, i;
+    struct place slots[SLOTS + 1], original = it->slots[it->count];
+    byte *r;
+    int rc, moved = 1;
+    used = 0;
+    if (!count) return 0;
+    rc = find_run(dir, count, &original, slots);
+    if (rc) return rc;
+    for (i = count + 1; i--;) {
         r = edit(slots[i]);
-        if (!r || (*r && *r != 0xe5)) return IO_ERROR;
+        if (!r) return IO_ERROR;
+        if (same(slots[i], original)) {
+            if (memcmp(r, it->raw, 32)) return IO_ERROR;
+            moved = 0;
+        } else if (*r && *r != 0xe5) return IO_ERROR;
         if (i == count) memcpy(r, it->raw, 32);
         else encode(r, name, count - i, count, checksum(it->raw));
+    }
+    if (moved) {
+        r = edit(original);
+        if (!r || memcmp(r, it->raw, 32)) return IO_ERROR;
+        *r = 0xe5;
     }
     return commit_records();
 }
