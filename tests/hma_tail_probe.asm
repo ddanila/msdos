@@ -1,4 +1,5 @@
 bits 16
+cpu 286
 org 100h
 
 start:
@@ -12,10 +13,13 @@ start:
     mov ax, es
     cmp ax, 0ffffh
     jne failure
-%ifdef EXPECTED_TAIL
-    cmp di, EXPECTED_TAIL
+    ; COMMAND took its block first, from the start of the tail.
+    mov ax, [es:TAIL_FLOOR]
+    cmp ax, MINIMUM_FLOOR
+    jb failure
+    add ax, COMMAND_BYTES
+    cmp di, ax
     jne failure
-%endif
     cmp di, 0fff0h - 16
     ja failure
     mov bx, di
@@ -23,7 +27,6 @@ start:
     cmp word [es:di], 05aa5h
     jne failure
 
-%ifdef TAIL_FLOOR
     ; Reproduce the unpublished allocator state without writing its result.
     ; Restore both words before diagnosing rejection, including on old DOS.
     push word [es:TAIL_FLOOR]
@@ -37,7 +40,6 @@ start:
     pop word [es:TAIL_FLOOR]
     or ax,ax
     jnz failure
-%endif
 
     mov ax, 1235h
     int 2fh
