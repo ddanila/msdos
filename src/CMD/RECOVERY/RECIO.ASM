@@ -39,9 +39,15 @@ abs_read proc near
         mov     bx, offset packet
         mov     cx, 0ffffh
         int     25h
-        popf
-        jc      short read_done
+        jc      short read_failed        ; test before popf: the flags on the
+        popf                            ; stack are those of the caller
         xor     ax, ax
+        jmp     short read_done
+read_failed:
+        popf
+        or      ax, ax
+        jnz     short read_done
+        inc     ax                      ; an error must not look like success
 read_done:
         pop     dx
         pop     cx
@@ -79,9 +85,15 @@ abs_write proc near
         mov     bx, offset packet
         mov     cx, 0ffffh
         int     26h
-        popf
-        jc      short write_done
+        jc      short write_failed        ; test before popf: the flags on the
+        popf                            ; stack are those of the caller
         xor     ax, ax
+        jmp     short write_done
+write_failed:
+        popf
+        or      ax, ax
+        jnz     short write_done
+        inc     ax                      ; an error must not look like success
 write_done:
         pop     dx
         pop     cx
