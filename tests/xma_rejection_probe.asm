@@ -45,7 +45,7 @@ start:
 
     mov ah, 30h
     int 21h
-    cmp al, 5
+    cmp al, 6
     jne dos_failed
 
     mov dx, pass_message

@@ -34,6 +34,9 @@ mcopy -o -i "$BOOT_IMG" "$EXIT_COM" ::QEXIT.COM
 
 export MTOOLS_NO_VFAT=1 MTOOLS_SKIP_CHECK=1
 
+# DISKCOPY and DISKCOMP need two disks of the same type.
+SECTORS=$(($(wc -c < "$FLOPPY") / 512))
+
 {
     printf '@ECHO OFF\r\n'
     printf 'CTTY AUX\r\n'
@@ -90,8 +93,8 @@ export MTOOLS_NO_VFAT=1 MTOOLS_SKIP_CHECK=1
     printf 'QEXIT.COM\r\n'
 } | mcopy -o -i "$BOOT_IMG" - ::AUTOEXEC.BAT
 
-dd if=/dev/zero bs=512 count=2880 of="$TARGET_IMG" status=none
-mformat -i "$TARGET_IMG" -f 1440 ::
+dd if=/dev/zero bs=512 count="$SECTORS" of="$TARGET_IMG" status=none
+mformat -i "$TARGET_IMG" -f $((SECTORS / 2)) ::
 
 echo "Booting QEMU with A:=boot B:=blank target (may take ~90s)..."
 rm -f "$SERIAL_LOG"
@@ -216,10 +219,10 @@ fi
 echo ""
 echo "--- DISKCOMP /8 tests ---"
 
-if grep -qi "8 Sectors/Track" "$SERIAL_LOG"; then
-    ok "DISKCOMP A: B: /8 (8-sector compare: '8 Sectors/Track' in output)"
+if grep -q "^8 sectors per track, 2 side(s)" "$SERIAL_LOG"; then
+    ok "DISKCOMP A: B: /8 (8-sector compare: '8 sectors per track' in output)"
 else
-    fail "DISKCOMP A: B: /8 (expected '8 Sectors/Track' in Comparing message)"
+    fail "DISKCOMP A: B: /8 (expected '8 sectors per track' in Comparing message)"
 fi
 
 if grep -q "DISKCOMP_8_DONE" "$SERIAL_LOG"; then
@@ -274,7 +277,7 @@ mcopy -o -i "$EXACT_BOOT_IMG" "$EXIT_COM" ::QEXIT.COM
     printf 'ECHO DISKCOPY_EXACT_DONE\r\n'
     printf 'QEXIT.COM\r\n'
 } | mcopy -o -i "$EXACT_BOOT_IMG" - ::AUTOEXEC.BAT
-dd if=/dev/zero bs=512 count=2880 of="$EXACT_TARGET_IMG" status=none
+dd if=/dev/zero bs=512 count="$SECTORS" of="$EXACT_TARGET_IMG" status=none
 rm -f "$EXACT_SERIAL_LOG"
 (while true; do sleep 0.2; printf 'N\r\n'; done) | \
 timeout 45 qemu-system-i386 \
@@ -291,7 +294,7 @@ import sys
 
 source = bytearray(open(sys.argv[1], 'rb').read())
 target = bytearray(open(sys.argv[2], 'rb').read())
-assert len(source) == len(target) == 1474560
+assert len(source) == len(target)
 source_serial = bytes(source[39:43])
 target_serial = bytes(target[39:43])
 source[39:43] = target[39:43] = b'\0' * 4
