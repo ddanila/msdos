@@ -126,13 +126,14 @@ BootstrapRelocated endp
 
 BootstrapFinish proc near
         pushf
+        ; A rejected 8086 has no stage and cannot run the PUSHA below.
+        cmp cs:[bootstrap_stage],0
+        je BootstrapFinishReturn
         pusha
         push ds
         push es
         push cs
         pop ds
-        cmp [bootstrap_stage],0
-        je BootstrapFinishDone
         cmp [provider_state],PROVIDER_ACTIVE
         jne BootstrapRestore
         ; A public query imports once or retrieves the existing receipt. It
@@ -163,10 +164,10 @@ BootstrapRestore:
         jne BootstrapFatal
 BootstrapFinished:
         mov [bootstrap_stage],0
-BootstrapFinishDone:
         pop es
         pop ds
         popa
+BootstrapFinishReturn:
         popf
         ret
 BootstrapFinish endp
