@@ -21,6 +21,10 @@ MoveBootTablesUpper PROC NEAR
         cld
         cmp cs:[TableUpper],0
         jne TableDone
+        ; The 1232h query below also claims the HMA. Leave it to programs
+        ; unless DOS=HIGH was requested.
+        cmp cs:[DosHighRequested],0
+        je TableDone
         cmp cs:[DosUmbRequested],0
         je TableDone
         cmp cs:[Files],5

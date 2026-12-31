@@ -25,6 +25,10 @@ MoveBootCdsUpper PROC NEAR
         push ds
         push es
         cld
+        ; The 1232h query below also claims the HMA. Leave it to programs
+        ; unless DOS=HIGH was requested.
+        cmp cs:[DosHighRequested],0
+        je CdsDone
         cmp cs:[DosUmbRequested],0
         je CdsDone
         cmp cs:[CdsUpper],0
