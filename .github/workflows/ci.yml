@@ -1,12 +1,43 @@
 name: CI
 
+# A push or a pull request gets the fast checks only. Start the workflow by hand
+# for the complete suite, or run `make test` locally.
 on:
-  # Automatic CI is temporarily paused during active development.
-  # Keep manual runs available for explicit validation.
+  push:
+    branches: [master]
+    paths-ignore: &prose ['**.md']
+  pull_request:
+    paths-ignore: *prose
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+
 jobs:
+  fast:
+    runs-on: ubuntu-latest
+    container: ghcr.io/${{ github.repository }}/ci:latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+      - name: Build
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          make -C kvikdos kvikdos-soft
+          ./jwasm/build.sh
+          make -j"$(nproc)" -Otarget deploy
+      - name: Fast tests
+        run: make -j"$(nproc)" -Otarget test-fast
+
+  # The complete suite. The other jobs need this one and are skipped with it.
   build:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     container:
       image: ghcr.io/${{ github.repository }}/ci:latest

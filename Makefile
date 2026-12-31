@@ -60,6 +60,7 @@ help:
 	    '  run-boot       Deploy and boot the floppy in QEMU' \
 	    '  distribution   Build the installation disk set' \
 	    '  test           Run the integration suite' \
+	    '  test-fast      Run the short checks used by CI' \
 	    '  help-tests     List individual test targets' \
 	    '  clean          Remove build products' \
 	    '' \
@@ -1527,3 +1528,29 @@ package-dwed:
 
 test-dwed-package:
 	python3 tests/test_dwed_package.py --build "$(DWED_BUILD)"
+
+# What CI runs for a push or a pull request: the checks without an emulator
+# and a few DOS boots.
+TEST_FAST := test-baltic-country-contract test-baltic-country-records \
+    test-baltic-cpi test-baltic-font-sources test-baltic-keyboard-contract \
+    test-baltic-keyboard-records test-batch-oracles test-choice \
+    test-command-coverage-manifest test-command-residency \
+    test-country-records test-coverage-manifest \
+    test-debug-command-coverage-manifest \
+    test-device-request-coverage-manifest test-dos-bios-residency \
+    test-dos-interrupt-coverage-manifest test-drdos-capture \
+    test-emm-relocation-budget test-ems40-coverage-manifest test-expand \
+    test-help-coverage-manifest test-himem-residency \
+    test-int21-error-coverage-manifest \
+    test-internal-structure-coverage-manifest test-keyboard-records \
+    test-kvikdos-arena test-native-build-tools \
+    test-oracle-mutation-coverage test-program-interface-coverage-manifest \
+    test-ru-contract test-ru-country-records test-ru-cpi \
+    test-ru-font-sources test-ru-keyboard-records \
+    test-runtime-coverage-manifest test-szdd-tool \
+    test-utility-parser-coverage-manifest test-vc-memory-report
+TEST_FAST += test-label test-int21-file-memory-qemu test-int21-path-errors-qemu
+.PHONY: test-fast
+$(TEST_FAST): | $(KVIKDOS_SOFT_BIN)
+test-fast: $(TEST_FAST)
+	bash tests/run_tests.sh
