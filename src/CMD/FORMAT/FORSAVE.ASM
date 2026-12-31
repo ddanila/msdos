@@ -101,6 +101,8 @@ save_path_character:
         mov     ah, 0eh
         int     21h
         mov     dx, offset mirror_path
+        push    ds                      ; EXEC takes its block at ES:BX
+        pop     es
         mov     bx, offset exec_block
         mov     ax, 4b00h
         int     21h

@@ -832,6 +832,7 @@ test-append: deploy
 # The drive type is fixed when QEMU starts, so each kind of disk needs its own boot.
 test-format: test-format-parallel
 
+test: test-format-hdd-qemu
 test-format-hdd-qemu: deploy
 	bash tests/test_format_hdd_qemu.sh
 

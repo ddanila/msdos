@@ -26,6 +26,16 @@ with open(sys.argv[1], 'r+b') as f:
     f.write(p)
 PY
 mformat -i "$TEMPLATE@@$PART_OFFSET" -t 31 -h 16 -n 63 -H 63 -c 4 ::
+# mformat makes the volume larger than its partition. Give it the size and the
+# OEM name of a volume made by DOS, so that FORMAT keeps the layout.
+python3 - "$TEMPLATE" "$PART_OFFSET" <<'PY'
+import struct, sys
+with open(sys.argv[1], 'r+b') as f:
+    f.seek(int(sys.argv[2]) + 3)
+    f.write(b'MSDOS5.0')
+    f.seek(int(sys.argv[2]) + 19)
+    f.write(struct.pack('<H', 31248))
+PY
 # SAFE and /Q store UNFORMAT recovery metadata at the start of the data area.
 # Put the preservation marker beyond that reserved working space.
 dd if=/dev/zero of="$OUT/format-hdd-pad.bin" bs=512 count=512 status=none
@@ -113,11 +123,38 @@ run_cancel_case() {
     fi
 }
 
+# The recovery data that FORMAT saves has to bring the files back.
+run_unformat_case() {
+    local name="$1" args="$2"
+    local boot="$OUT/format-hdd-UNFORMAT-$name-boot.img"
+    local disk="$OUT/format-hdd-UNFORMAT-$name.img"
+    local log="$OUT/format-hdd-UNFORMAT-$name.log"
+    cp "$BASE" "$boot"
+    cp "$TEMPLATE" "$disk"
+    mcopy -o -i "$boot" "$EXIT_COM" ::QEXIT.COM
+    printf '%s\r\n' '@ECHO OFF' 'CTTY AUX' "FORMAT C: /AUTOTEST $args" \
+        'IF EXIST C:\MARKER.TXT ECHO NOT_FORMATTED' 'ECHO Y|UNFORMAT C:' 'QEXIT.COM' \
+        | mcopy -o -i "$boot" - ::AUTOEXEC.BAT
+    timeout 100 qemu-system-i386 -display none -monitor none -machine pc -cpu 486 -m 4 \
+        -drive if=floppy,index=0,format=raw,file="$boot",cache=writethrough \
+        -drive if=ide,index=0,format=raw,file="$disk",cache=writethrough \
+        -boot a -serial stdio -no-reboot \
+        -device isa-debug-exit,iobase=0xf4,iosize=0x04 </dev/null >"$log" 2>&1 || true
+    if ! grep -q 'NOT_FORMATTED' "$log" \
+        && [[ "$(mcopy -i "$disk@@$PART_OFFSET" ::MARKER.TXT - 2>/dev/null | tr -d '\r')" == 'fixed-disk-payload' ]] \
+        && mcopy -i "$disk@@$PART_OFFSET" ::PAD.BIN - 2>/dev/null | cmp -s - "$OUT/format-hdd-pad.bin"; then
+        ok "UNFORMAT brings back the files after fixed-disk $name"
+    else
+        fail "UNFORMAT after fixed-disk $name"; sed -n '1,100p' "$log"
+    fi
+}
+
 echo "=== FORMAT fixed-disk tests ==="
 run_case SAFE ""
 run_case Q "/Q"
 run_case U "/U"
 run_cancel_case
+run_unformat_case SAFE ""
 
 echo "Results: $PASS passed, $FAIL failed"
 [[ $FAIL -eq 0 ]]
