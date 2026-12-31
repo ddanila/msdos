@@ -30,7 +30,7 @@ echo 'PASS: default COMMAND binary unchanged'
 python3 "$ROOT/tests/report_command_residency.py" --check --resident-binding \
     --gate-include "$RUN/gates.inc" \
     --binding-listings "$RUN/binding/COMMAND1.LST" "$RUN/binding/COMMAND2.LST" "$RUN/binding/RUCODE.LST" \
-    --switches "$ROOT/src/CMD/COMMAND/comsw.asm" \
+    --switches "$ROOT/src/CMD/COMMAND/COMSW.ASM" \
     "$RUN/binding/COMMAND.MAP" "$RUN/binding/COMMAND.COM" > "$RUN/residency.md"
 FLOPPY_IMAGE="$INPUT" COMMAND_IMAGE="$RUN/binding/COMMAND.COM" COMMAND_GATE_INCLUDE="$RUN/gates.inc" \
     bash "$ROOT/tests/test_command_int2e_owner_qemu.sh"

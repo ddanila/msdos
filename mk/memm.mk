@@ -62,7 +62,7 @@ $(EMM_DIR)/EMMLIB.LIB: \
     $(EMM_DIR)/EMMDATA.OBJ \
     $(EMM_DIR)/EMMINC.OBJ
 	rm -f $(EMM_DIR)/EMMLIB.LIB
-	cd $(EMM_DIR) && $(WLIB) "EMMLIB+EMMDATA.OBJ,;"
+	cd $(EMM_DIR) && $(WLIB) "EMMLIB.LIB+EMMDATA.OBJ,;"
 
 MEMM_AFLAGS := -Mx -t -DI386 -DNoBugMode -DNOHIMEM -I. -I..\\EMM
 MEMM_CFLAGS := -AS -2 -Os -Zp -zl -I..\\EMM -c

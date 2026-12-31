@@ -64,7 +64,7 @@ run_expand() {
 
 echo "=== EXPAND DOS 5 tests ==="
 
-output="$(run_expand /? || true)"
+output="$(run_expand '/?' || true)"
 if grep -q 'Usage: EXPAND source' <<<"$output"; then
     ok "EXPAND /? reports the positional DOS 5 syntax"
 else

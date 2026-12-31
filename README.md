@@ -48,9 +48,12 @@ cd msdos
 ./jwasm/build.sh
 make doctor
 make
-make test
+make test-fast
 make deploy
 ```
+
+CI runs `make test-fast` for every push and pull request. The complete suite is
+`make test`, locally or by starting the CI workflow by hand.
 
 See [tests/COVERAGE.md](tests/COVERAGE.md) for test scope and
 [EMULATION.md](EMULATION.md) for additional emulator gates. Known blockers are
