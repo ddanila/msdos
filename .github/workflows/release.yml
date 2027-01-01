@@ -54,91 +54,13 @@ jobs:
         run: make deploy
 
       - name: Prepare release floppy images
-        shell: bash
         run: |
-          set -euo pipefail
-
-          MINIMAL_IMG=out/floppy-minimal.img
-          DOSDIR_IMG=out/floppy-dosdir.img
-
-          cp out/floppy.img "$MINIMAL_IMG"
-          cp out/floppy.img "$DOSDIR_IMG"
-
-          extras=(
-            SYS.COM
-            FORMAT.COM
-            CHKDSK.COM
-            DEBUG.COM
-            MEM.EXE
-            FDISK.EXE
-            MORE.COM
-            SORT.EXE
-            LABEL.COM
-            FIND.EXE
-            TREE.COM
-            COMP.COM
-            ATTRIB.EXE
-            EDLIN.COM
-            FC.EXE
-            NLSFUNC.EXE
-            ASSIGN.COM
-            XCOPY.EXE
-            DISKCOMP.COM
-            DISKCOPY.COM
-            APPEND.EXE
-            RECOVER.COM
-            FASTOPEN.EXE
-            PRINT.COM
-            FILESYS.EXE
-            REPLACE.EXE
-            JOIN.EXE
-            SUBST.EXE
-            BACKUP.COM
-            RESTORE.COM
-            GRAFTABL.COM
-            KEYB.COM
-            KEYBOARD.SYS
-            SHARE.EXE
-            EXE2BIN.EXE
-            GRAPHICS.COM
-            GRAPHICS.PRO
-            IFSFUNC.EXE
-            MODE.COM
-            ANSI.SYS
-            RAMDRIVE.SYS
-            VDISK.SYS
-            DISPLAY.SYS
-            COUNTRY.SYS
-            SMARTDRV.SYS
-            DRIVER.SYS
-            SELECT.COM
-            SELECT.EXE
-            SELECT.DAT
-            SELECT.HLP
-            EGA.CPI
-            EMM386.SYS
-          )
-
-          for file in "${extras[@]}"; do
-            mdel -i "$MINIMAL_IMG" "::${file}"
-          done
-
-          mmd -i "$DOSDIR_IMG" ::DOS
-          for file in "${extras[@]}"; do
-            mmove -i "$DOSDIR_IMG" "::${file}" "::DOS/${file}"
-          done
-
-          cat > out/AUTOEXEC.BAT <<'EOF'
-          @ECHO OFF
-          PATH A:\DOS
-          EOF
-          mcopy -o -i "$DOSDIR_IMG" out/AUTOEXEC.BAT ::AUTOEXEC.BAT
-          rm -f out/AUTOEXEC.BAT
-
-          (
-            cd out
-            sha256sum floppy-minimal.img floppy-dosdir.img > SHA256SUMS.txt
-          )
+          make minimal-floppy FLOPPY="$PWD/out/floppy-minimal.img"
+          make lfn-floppy distribution
+          cd out
+          cp distribution/disk1.img install-disk1.img
+          cp distribution/disk2.img install-disk2.img
+          sha256sum floppy-minimal.img floppy-lfn.img install-disk1.img install-disk2.img > SHA256SUMS.txt
 
       - name: Create GitHub release
         uses: softprops/action-gh-release@v2
@@ -150,5 +72,6 @@ jobs:
           generate_release_notes: true
           files: |
             out/floppy-minimal.img
-            out/floppy-dosdir.img
+            out/floppy-lfn.img
+            out/install-disk*.img
             out/SHA256SUMS.txt
