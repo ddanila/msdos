@@ -1103,18 +1103,15 @@ endif
 
         ; HIMEM requires an 80286 or newer processor. The move engine below
         ; uses 16-bit word pairs so the published XMS path is 286-safe.
-ifdef FORCE_286
-        jmp     short init_check_286
-else
-        call    cpu_is_386
-        jc      short init_check_286
-        mov     [cpu_386], 1
-        jmp     short init_cpu_ok
-endif
-init_check_286:
+        ; Look for an 8086 first: cpu_is_386 takes it for a 386.
         call    cpu_is_286
         jc      init_fail
+ifndef FORCE_286
+        call    cpu_is_386
+        jc      short init_cpu_ok
+        mov     [cpu_386], 1
 init_cpu_ok:
+endif
 
 ifdef DEBUG
         mov     al, 'B'
@@ -1327,6 +1324,7 @@ parse_options endp
 
 ; Carry clear on an 80386 or newer, carry set on an 80286. In real mode a 286
 ; clears IOPL and NT when POPF attempts to set them; a 386 retains them.
+; On an 8086 these bits always read as 1, so call cpu_is_286 first.
 cpu_is_386 proc near
         push    ax
         pushf
