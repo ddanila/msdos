@@ -105,7 +105,7 @@ sleep 2
 python3 "$ROOT/tests/serial_fault_proxy.py" \
     --listen "$PROXY_PORT" --upstream "$PORT" --inject a5 --corrupt-request 20 \
     --drop-read-replies 3 --truncate-sector 5 --corrupt-sector 7 \
-    --truncate-write 0 --corrupt-write 4 \
+    --truncate-write 0 --corrupt-write 4 --drop-write-replies 6 \
     >"$OUT/interlnk-proxy.log" 2>&1 &
 PROXY_PID=$!
 sleep 1
@@ -128,7 +128,21 @@ grep -Fq 'INTERLNK_MAPPING_PASS' "$LOG"
 grep -Fq 'blackout dropped sector response 3' "$OUT/interlnk-proxy.log"
 grep -Fq 'truncated sector response 5' "$OUT/interlnk-proxy.log"
 grep -Fq 'corrupted sector response 7' "$OUT/interlnk-proxy.log"
-[[ $(grep -Fc 'retried read sector' "$OUT/interlnk-proxy.log") -ge 5 ]]
+retries=$(grep -Fc 'retried read sector' "$OUT/interlnk-proxy.log" || true)
+[[ $retries -ge 5 ]] || {
+    echo "a read after a reconnect asked for another sector ($retries of 5 retries)" >&2
+    exit 1
+}
+# After four lost replies the client reconnects and repeats the write.
+retries=$(grep -Fc 'retried write to the same sector' "$OUT/interlnk-proxy.log" || true)
+[[ $retries -eq 4 ]] || {
+    echo "a write after a reconnect went to another sector ($retries of 4 retries)" >&2
+    exit 1
+}
+cmp <(head -c 512 "$BASE") <(head -c 512 "$SERVER_IMAGE") || {
+    echo 'the boot sector of the server disk was overwritten' >&2
+    exit 1
+}
 grep -Fq 'corrupted request header 20' "$OUT/interlnk-proxy.log"
 grep -Fq 'corrupted write payload 4' "$OUT/interlnk-proxy.log"
 grep -Fq 'printer request unit 0 byte 50' "$OUT/interlnk-proxy.log"
