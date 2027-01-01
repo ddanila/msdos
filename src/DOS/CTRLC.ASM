@@ -680,6 +680,13 @@ reset_to_parent:
 reset_return:				; come here for normal return
 	Context DS
 	ASSUME	DS:DOSGROUP
+;
+; The parent is the current process now.  If a write below fails, the system
+; calls of the INT 24h handler replace its stack pointer, which we return with.
+;
+	MOV	ES,[CurrentPDB]
+	PUSH	WORD PTR ES:[PDB_user_stack]
+	PUSH	WORD PTR ES:[PDB_user_stack+2]
 	MOV	AL,-1
 ;
 ; make sure that everything is clean In this case ignore any errors, we cannot
@@ -699,6 +706,9 @@ ENDIF
 	MOV	BYTE PTR [INDOS],0	; Go to known state
 	MOV	BYTE PTR [WPERR],-1	; Forget about WP error
 	MOV	fAborting,0		; let aborts occur
+	MOV	ES,[CurrentPDB]
+	POP	WORD PTR ES:[PDB_user_stack+2]
+	POP	WORD PTR ES:[PDB_user_stack]
 	POP	WORD PTR ExitHold
 	POP	WORD PTR ExitHold+2
 	MOV	AX,WORD PTR [ExitHold]
