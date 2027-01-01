@@ -4239,9 +4239,8 @@ TRY3_BAD:
 	JMP	BADOP
 
 ;------------------------------------------------------------------------------
-; SET name=value -- prepend the assignment to the first shell's environment.
-; Later CONFIG.SYS assignments therefore shadow earlier assignments, matching
-; command-interpreter SET behavior even before duplicate compaction.
+; SET name=value -- add the assignment to the end of the first shell's
+; environment, in place of an earlier one for the same name.
 ;------------------------------------------------------------------------------
 TRY4:
 	CMP	AH,'4'
@@ -4264,6 +4263,7 @@ TRY4_COPY:
 	OR	DL,DL
 	JNZ	TRY4_NEXT
 	MOV	ConfigSetNameLen,BX
+	DEC	ConfigSetNameLen		; without the equals sign
 	MOV	DL,1
 TRY4_NEXT:
 	CALL	GETCHR
@@ -4346,21 +4346,13 @@ TRY4_OLD_REMOVED:
 	PUSH	ES
 	PUSH	DS
 	POP	ES
-	MOV	CX,ConfigEnvUsed
-	MOV	SI,OFFSET ConfigEnv
-	ADD	SI,CX
-	DEC	SI
-	MOV	DI,SI
-	ADD	DI,BX
-	INC	DI
-	STD
-	REP	MOVSB
-	CLD
 	MOV	SI,OFFSET ConfigSetLine
-	MOV	DI,OFFSET ConfigEnv
+	MOV	DI,OFFSET ConfigEnv - 1		; over the final NUL
+	ADD	DI,ConfigEnvUsed
 	MOV	CX,BX
+	CLD
 	REP	MOVSB
-	MOV	BYTE PTR [DI],0
+	MOV	WORD PTR [DI],0
 	ADD	ConfigEnvUsed,BX
 	INC	ConfigEnvUsed
 	POP	ES

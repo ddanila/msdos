@@ -261,7 +261,7 @@ FOOSTRNG		DB	"A:\",0
 COMMAND_LINE		DB	2,0,"P" ;Default Command.com Args
 			DB	29 DUP (0)
 ZERO			DB	0
-ConfigEnvUsed		DW	2
+ConfigEnvUsed		DW	1		; with the final NUL
 ConfigEnv		DB	1024 DUP (0)
 BootBypass		DB	0
 BootStep		DB	0
@@ -2104,7 +2104,7 @@ ApplyStartupCommandFlags endp
 ; so the temporary allocation may remain owned by SYSINIT until the shell
 ; eventually exits.
 BuildConfigEnvironment proc near
-	cmp	ConfigEnvUsed,2
+	cmp	ConfigEnvUsed,1
 	jbe	short BuildConfigEnvironmentDone
 	mov	ax,ConfigEnvUsed
 	add	ax,15
