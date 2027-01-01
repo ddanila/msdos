@@ -42,7 +42,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tests: [test-ru, test-baltic-resources, test-baltic-country, test-baltic]
+        tests: [test-ru, test-baltic-resources, test-baltic-country, test-baltic-keyboard, test-baltic]
     container:
       image: ghcr.io/${{ github.repository }}/ci:latest
       options: --device /dev/kvm

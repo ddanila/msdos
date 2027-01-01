@@ -1586,22 +1586,27 @@ TEST_BALTIC_RESOURCES := \
     test-baltic-country-resources-qemu
 TEST_BALTIC_COUNTRY := \
     test-baltic-country-boot-qemu test-baltic-country-qemu
+TEST_BALTIC_KEYBOARD := \
+    test-baltic-keyboard-contract test-baltic-keyboard-lifecycle-qemu \
+    test-baltic-keyboard-pending-qemu test-baltic-keyboard-qemu \
+    test-baltic-keyboard-records test-baltic-keyboard-resources-qemu \
+    test-baltic-keyboard-selection-qemu
 TEST_BALTIC := \
     test-baltic-country-contract test-baltic-country-records test-baltic-cpi \
     test-baltic-display-qemu test-baltic-files-qemu test-baltic-font-resources-qemu \
     test-baltic-font-sources test-baltic-install-qemu \
     test-baltic-installed-resources-qemu test-baltic-installed-workflows-qemu \
-    test-baltic-keyboard-contract test-baltic-keyboard-lifecycle-qemu \
-    test-baltic-keyboard-pending-qemu test-baltic-keyboard-qemu \
-    test-baltic-keyboard-records test-baltic-keyboard-resources-qemu \
-    test-baltic-keyboard-selection-qemu test-baltic-text-qemu
-.PHONY: test-main test-ru test-baltic-resources test-baltic-country test-baltic
+    test-baltic-text-qemu
+.PHONY: test-main test-ru test-baltic-resources test-baltic-country \
+    test-baltic-keyboard test-baltic
 test-ru: $(TEST_RU)
 test-baltic-resources: $(TEST_BALTIC_RESOURCES)
 test-baltic-country: $(TEST_BALTIC_COUNTRY)
+test-baltic-keyboard: $(TEST_BALTIC_KEYBOARD)
 test-baltic: $(TEST_BALTIC)
 test-main:
-	$(MAKE) test $(addprefix -o ,$(TEST_RU) $(TEST_BALTIC_RESOURCES) $(TEST_BALTIC_COUNTRY) $(TEST_BALTIC))
+	$(MAKE) test $(addprefix -o ,$(TEST_RU) $(TEST_BALTIC_RESOURCES) $(TEST_BALTIC_COUNTRY) \
+	    $(TEST_BALTIC_KEYBOARD) $(TEST_BALTIC))
 
 # What CI runs for a push or a pull request: the checks without an emulator,
 # a few DOS boots, and a short LFN stress run.
