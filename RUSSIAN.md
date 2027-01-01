@@ -1,4 +1,7 @@
-# Russian / CP866 implementation plan
+# Russian / CP866 implementation and acceptance
+
+The optional Russian pack is qualified. See the [startup recipe](locales/ru/RUSSIAN.TXT)
+for installation and the [qualification records](#qualification) for evidence.
 
 ## Scope and decisions
 

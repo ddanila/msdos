@@ -57,9 +57,8 @@ and pull requests, excluding Markdown-only changes. Run `make test` locally
 or start the workflow manually for the full suite.
 
 See [tests/COVERAGE.md](tests/COVERAGE.md) for test scope and
-[EMULATION.md](EMULATION.md) for additional emulator gates. Known blockers are
-listed in [TODO.md](TODO.md). `make distribution` builds the installation disk
-set under `out/distribution/`.
+[EMULATION.md](EMULATION.md) for additional emulator gates.
+`make distribution` builds the installation disk set under `out/distribution/`.
 
 The selected memory core is built under `out/memory-production/files/` and used
 consistently by deployment and installation media. Use
@@ -92,15 +91,32 @@ Use disposable images while evaluating writes. See the
 
 ## Documentation
 
-- [ARCHITECTURE.md](ARCHITECTURE.md) - system and toolchain design.
-- [TODO.md](TODO.md) - open work.
-- [MAINTAINING.md](MAINTAINING.md) - maintainer constraints and diagnostics.
-- [MEMORY.md](MEMORY.md) - memory constraints and stabilization scope.
-- [EMULATION.md](EMULATION.md) - emulator roles and 286 prerequisites.
-- [DOS5_GAPS.md](DOS5_GAPS.md) - inherited DOS 5 compatibility limits.
-- [DOS622_GAPS.md](DOS622_GAPS.md) - 6.22 scope and separate epics.
-- [REFERENCE.md](REFERENCE.md) - external compatibility references.
-- [tests/WINDOWS95-SETUP.md](tests/WINDOWS95-SETUP.md) - external-media acceptance.
-- [tests/COVERAGE.md](tests/COVERAGE.md) - behavioral coverage and traceability.
-- [jwasm/README.md](jwasm/README.md) and [watcom/README.md](watcom/README.md) -
-  exact tool provenance.
+### Scope and planning
+
+- [Open work](TODO.md) covers DriveSpace, EDIT and the other product priorities.
+- [DOS 6.22 scope](DOS622_GAPS.md) defines the compatibility target and exclusions.
+  [DOS 5 limits](DOS5_GAPS.md) records inherited differences.
+- [8086 XMS proposal](docs/proposals/8086-XMS.md) explores an optional extension.
+- [Reference library](REFERENCE.md) lists manuals and external test inputs.
+
+### Building and maintaining the system
+
+- [Architecture and release checks](ARCHITECTURE.md) and
+  [maintenance guide](MAINTAINING.md)
+- [Memory ownership and stabilization](MEMORY.md)
+- [Tool provenance for JWasm](jwasm/README.md) and [Open Watcom](watcom/README.md)
+
+### Features and optional components
+
+- [Russian CP866](RUSSIAN.md) and [Baltic CP775](BALTIC.md) installation and qualification
+- [VFAT long filenames](src/CMD/LFN/README.md) on local FAT12 and FAT16 volumes
+- [DWED adoption criteria](dwed/docs/EDIT-PLAN.md) and [editor build](dwed/docs/BUILD.md)
+  for the staged EDIT replacement
+
+### Testing
+
+- [Coverage guide](tests/COVERAGE.md) and [emulator setup](EMULATION.md)
+- [Application comparisons](tests/DOS-APP-SMOKE.md), [DOSEMU2 API tests](tests/DOSEMU2.md)
+  and [Windows 95 setup](tests/WINDOWS95-SETUP.md)
+- [HIMEM A20 regression](tests/HIMEM-A20-MOVE.md) and
+  [startup benchmark](tests/HIMEM-BOOT-BENCHMARK.md)

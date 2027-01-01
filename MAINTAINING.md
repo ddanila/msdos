@@ -1,7 +1,12 @@
 # Maintaining the system
 
 Use the release gates in [ARCHITECTURE.md](ARCHITECTURE.md) and keep open work in
-[TODO.md](TODO.md). Markdown should retain scope, rationale, and operational
+[TODO.md](TODO.md). Give exploratory ideas a topic file under
+`docs/proposals/` and link it from the proposals section of the roadmap.
+Keep component instructions beside their sources and test procedures under
+`tests/`, linked from [the coverage guide](tests/COVERAGE.md).
+
+Markdown should retain scope, rationale, and operational
 constraints. Keep code-derived counts, sizes, limits, inventories, and results
 in code, manifests, or generated reports; link to their source instead of
 copying values here. Completed work belongs in Git history.
