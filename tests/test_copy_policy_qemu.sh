@@ -27,6 +27,8 @@ done
     printf 'COPY SRC.TXT ENV.TXT\r\n'
     printf 'SET COPYCMD=/-Y\r\n'
     printf 'COPY /Y SRC.TXT OVERRIDE.TXT\r\n'
+    # A slash at the end of the line once hung the parser that knows /-Y.
+    printf 'ECHO SLASH_1 /\r\nECHO SLASH_2/\r\nCOPY SRC.TXT /\r\n'
     printf 'ECHO COPY_POLICY_DONE\r\n'
     printf 'QEXIT.COM\r\n'
 } | mcopy -o -i "$IMAGE" - ::AUTOEXEC.BAT
@@ -40,8 +42,12 @@ timeout 30 qemu-system-i386 -display none \
 set -e
 
 grep -Fq COPY_POLICY_DONE "$SERIAL"
+tr -d '\r' < "$SERIAL" | grep -Fxq 'SLASH_1 /'
+tr -d '\r' < "$SERIAL" | grep -Fxq 'SLASH_2/'
+grep -Fq 'Invalid switch' "$SERIAL"
 for name in Y ENV OVERRIDE; do
     grep -Fq NEW <<<"$(mtype -i "$IMAGE" "::$name.TXT")"
 done
 grep -Fq OLD <<<"$(mtype -i "$IMAGE" ::N.TXT)"
 echo '  PASS: COPY /Y, /-Y, COPYCMD, and command-line precedence'
+echo '  PASS: a slash at the end of a line'

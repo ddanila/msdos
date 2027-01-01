@@ -339,6 +339,15 @@ a_switch:
 	or	bp,fBadSwitch			;AN057; DBCS switch is invalid
 	jmp	short out_token 		;AN057; don't bother checking switch
 a_switch_notkanj:
+	cmp	al,0DH
+	jne	a_switch_named
+	mov	al,0
+	stosb					; null at the end
+	OR	BP,fBadSwitch
+	jmp	cperror 			; Trailing switch character error
+						;   BP = fSwitch but no switch
+						;   bit is set (unknown switch)
+a_switch_named:
 	cmp	al,'-'			; DOS 6 COPY/XCOPY-style /-Y switch?
 	jne	Store_swt
 	call	move_char
@@ -354,14 +363,6 @@ a_switch_bad_negative:
 	or	bp,fBadSwitch
 	jmp	short out_token
 
-	cmp	al,0DH
-	jne	Store_swt
-	mov	al,0
-	stosb					; null at the end
-	OR	BP,fBadSwitch
-	jmp	cperror 			; Trailing switch character error
-						;   BP = fSwitch but no switch
-						;   bit is set (unknown switch)
 Store_swt:
 	call	move_char			; store the character
 ;
