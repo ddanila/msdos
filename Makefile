@@ -1576,7 +1576,7 @@ test: lfn test-lfn-qemu test-lfn-stress-qemu
 
 # What CI runs for a push or a pull request: the checks without an emulator,
 # a few DOS boots, and a short LFN stress run.
-TEST_FAST := test-check-style test-baltic-country-contract test-baltic-country-records \
+TEST_FAST := test-baltic-country-contract test-baltic-country-records \
     test-baltic-cpi test-baltic-font-sources test-baltic-keyboard-contract \
     test-baltic-keyboard-records test-batch-oracles test-choice \
     test-command-coverage-manifest test-command-residency \
@@ -1596,6 +1596,7 @@ TEST_FAST := test-check-style test-baltic-country-contract test-baltic-country-r
     test-utility-parser-coverage-manifest test-vc-memory-report
 TEST_FAST += test-label test-int21-file-memory-qemu test-int21-path-errors-qemu \
     test-lfn-qemu test-lfn-stress-qemu
+TEST_FAST += test-check-style
 .PHONY: test-fast
 test-fast: LFN_STRESS = --seeds 1 --steps 120
 # Wait for the build: some of these tests read files that it writes.
