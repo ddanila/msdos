@@ -776,7 +776,11 @@ IsSetLineName:
 	CMP	AL,' '
 	JE	IsSetLineYes
 	CMP	AL,9
-	JNE	IsSetLineDone
+	JE	IsSetLineYes
+	CMP	AL,','
+	JE	IsSetLineYes
+	CMP	AL,'='				; ends the "name", as in 6.22: a name
+	JNE	IsSetLineDone			;  behind it keeps its case as well
 IsSetLineYes:
 	INC	DX
 IsSetLineDone:
