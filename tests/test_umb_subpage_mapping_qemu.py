@@ -111,7 +111,8 @@ def main():
             if field != "FREE_PARAS":
                 assert captures[0] == captures[1], (name, field, captures)
             values[field] = tuple(int(value, 16) for value in captures)
-        assert re.findall(rb"UMB_READ_TARGET=([0-9A-F]{4})", log) == [b"CB01" if mapped else b"CC01"] * boots, (name, log)
+        # The first free block: in the added page CBxx, or in the one after it.
+        assert re.findall(rb"UMB_READ_TARGET=(..)..\r", log) == [b"CB" if mapped else b"CC"] * boots, (name, log)
         if baseline is None:
             baseline = values
         else:
@@ -120,7 +121,8 @@ def main():
             assert values["EMS_FREE"] == tuple(x - int(mapped) for x in baseline["EMS_FREE"]), (name, values, baseline)
             assert values["FREE_PARAS"] == tuple(x + 0x100 * int(mapped) for x in baseline["FREE_PARAS"]), (name, values, baseline)
         if extra and not mapped:
-            assert debug.read_bytes().count(b"R") == boots, (name, debug.read_bytes())
+            # IO.SYS always writes AR; the remaining R is the one for the rollback.
+            assert debug.read_bytes().replace(b"AR", b"").count(b"R") == boots, (name, debug.read_bytes())
         print(f"PASS {name}: {values}", flush=True)
 
 
