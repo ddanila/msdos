@@ -45,7 +45,7 @@ printf '@ECHO OFF\r\nECHO RAN>AUTOEXEC.RAN\r\n' | \
     mcopy -o -i "$F5_IMAGE" - ::AUTOEXEC.BAT
 mcopy -o -i "$F5_IMAGE" "$PROBE" ::NLPROBE.COM
 boot_with_key "$F5_IMAGE" f5 "$F5_SCREEN" \
-    'A>' 'n+l+p+r+o+b+e+dot+c+o+m+ret' \
+    'A:\>' 'n+l+p+r+o+b+e+dot+c+o+m+ret' \
     'NUMLOCK=OFF' ''
 ! mdir -i "$F5_IMAGE" ::AUTOEXEC.RAN >/dev/null 2>&1 || exit 1
 
@@ -62,7 +62,7 @@ printf '@ECHO OFF\r\nECHO RAN>AUTOEXEC.RAN\r\n' | \
     mcopy -o -i "$SHIFT_IMAGE" - ::AUTOEXEC.BAT
 mcopy -o -i "$SHIFT_IMAGE" "$PROBE" ::NLPROBE.COM
 boot_with_key "$SHIFT_IMAGE" shift "$SHIFT_SCREEN" \
-    'A>' 'n+l+p+r+o+b+e+dot+c+o+m+ret' \
+    'A:\>' 'n+l+p+r+o+b+e+dot+c+o+m+ret' \
     'NUMLOCK=OFF' ''
 ! mdir -i "$SHIFT_IMAGE" ::AUTOEXEC.RAN >/dev/null 2>&1 || exit 1
 
@@ -88,7 +88,7 @@ boot_with_key "$F8_IMAGE" f8 "$F8_SCREEN" \
     'Process next CONFIG.SYS line? [Y,N]' 'n' \
     'Process next CONFIG.SYS line? [Y,N]' 'y' \
     'Process line? [Y,N]' 'y+y+y+n' \
-    'A>' 'n+l+p+r+o+b+e+dot+c+o+m+ret' \
+    'A:\>' 'n+l+p+r+o+b+e+dot+c+o+m+ret' \
     'NUMLOCK=OFF' ''
 grep -Fq YES <<<"$(mtype -i "$F8_IMAGE" ::CFGSTEP.TXT)"
 grep -Fq FIRST <<<"$(mtype -i "$F8_IMAGE" ::FIRST.TXT)"

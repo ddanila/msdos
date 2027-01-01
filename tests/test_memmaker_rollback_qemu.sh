@@ -49,7 +49,7 @@ for point in CONFIG AUTOEXEC SYSTEM STATUS; do
         -device isa-debug-exit,iobase=0xf4,iosize=0x04 2>/dev/null &
     qemu_pid=$!
     python3 "$ROOT/tests/serial_expect.py" "$SERIAL_IN" "$SERIAL_OUT" "$log" \
-        'A>' "SET MEMMAKER_FAULT=$point\rMEMMAKER /BATCH /SWAP:A\rIF ERRORLEVEL 1 ECHO MEMMAKER_${point}_ROLLBACK_PASS\rQEXIT.COM\r"
+        'A:\>' "SET MEMMAKER_FAULT=$point\rMEMMAKER /BATCH /SWAP:A\rIF ERRORLEVEL 1 ECHO MEMMAKER_${point}_ROLLBACK_PASS\rQEXIT.COM\r"
     wait "$qemu_pid" || true
     exec 3>&-
 

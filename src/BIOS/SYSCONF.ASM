@@ -4311,6 +4311,15 @@ TRY4_DELETE_OLD:
 	INC	SI
 	MOV	DX,SI
 	SUB	DX,BP
+	MOV	AX,ConfigEnvUsed		; keep the old value if the new one
+	SUB	AX,DX				;  does not fit in its place
+	ADD	AX,ConfigSetLength
+	INC	AX
+	CMP	AX,1024
+	JBE	TRY4_REMOVE_OLD
+	POP	ES
+	JMP	TRY4_BAD
+TRY4_REMOVE_OLD:
 	MOV	DI,BP
 	MOV	CX,OFFSET ConfigEnv
 	ADD	CX,ConfigEnvUsed
