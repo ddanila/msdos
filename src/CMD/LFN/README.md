@@ -2,7 +2,7 @@
 
 This experimental resident extension gives real-mode applications access to
 VFAT directory records on local FAT12 and FAT16 media. Boot the image from
-`make lfn-floppy`, or build with `make lfn` and run `src/CMD/LFN/LFN.EXE`
+`make extras-floppy`, or build with `make lfn` and run `src/CMD/LFN/LFN.EXE`
 once inside DOS. Reboot to unload it. Use the matching DOS kernel, which
 skips VFAT slots when searching for a volume label.
 
