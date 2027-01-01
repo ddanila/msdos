@@ -365,8 +365,7 @@ read_sector_failed:
         cmp     byte ptr cs:read_reconnects,0
         je      request_io_error
         dec     byte ptr cs:read_reconnects
-        mov     cs:connected,0
-        call    connect_server
+        call    reconnect
         jc      request_io_error
         mov     byte ptr cs:read_retries,3
         jmp     read_sector_retry
@@ -400,8 +399,7 @@ write_retry_exhausted:
         cmp     byte ptr cs:write_reconnects,0
         je      request_io_error
         dec     byte ptr cs:write_reconnects
-        mov     cs:connected,0
-        call    connect_server
+        call    reconnect
         jc      request_io_error
         mov     byte ptr cs:write_retries,4
         jmp     write_sector_retry
@@ -468,6 +466,18 @@ prepare_bad:
         stc
         ret
 prepare_io ENDP
+
+; Connecting reads the boot sectors through sector_number. Keep the sector of
+; the interrupted request, which is sent again afterwards.
+reconnect PROC NEAR
+        push    word ptr cs:sector_number
+        push    word ptr cs:sector_number+2
+        mov     cs:connected,0
+        call    connect_server
+        pop     word ptr cs:sector_number+2
+        pop     word ptr cs:sector_number
+        ret
+reconnect ENDP
 
 send_current_request PROC NEAR
         push    bx
