@@ -24,6 +24,9 @@ cp "$BASE" "$IMAGE"
     printf 'SET SPACE=Hello World\r\n'
     printf '  set\tpath2=c:\\dos;"a b",a=b\r\n'
     printf 'files=20\r\n'
+    printf 'set,comma=Mixed\r\n'
+    printf 'set=equals=Mixed\r\n'      # 6.22 leaves this name as it is
+    printf 'set = spaces=Mixed\r\n'
     printf 'SET bar=LOW\r\n'
     printf 'SET DROP=\r\n'
     printf 'SET GONE=X\r\n'
@@ -57,7 +60,7 @@ grep -Fq 'DROP=[]' "$SERIAL"
 # 6.22 keeps one value for each name, in the order of the last assignments.
 # It also adds PATH, COMSPEC and PROMPT.
 environment=$(tr -d '\r' < "$SERIAL" | grep -vE '\]$|^$|^PATH=|^COMSPEC=|^PROMPT=')
-expected=$'SPACE=Hello World\nPATH2=c:\\dos;"a b",a=b\nFOO=THIRD\nBAR=UP\nFOOD=LONGER'
+expected=$'SPACE=Hello World\nPATH2=c:\\dos;"a b",a=b\nCOMMA=Mixed\nequals=Mixed\nspaces=Mixed\nFOO=THIRD\nBAR=UP\nFOOD=LONGER'
 [[ "$environment" == "$expected" ]] || {
     printf 'wrong environment:\n%s\n' "$environment" >&2
     exit 1
