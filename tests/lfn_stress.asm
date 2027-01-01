@@ -69,6 +69,14 @@ next:
     mov ax,713ah
     cmp byte [op],'X'
     je .call
+    cmp byte [op],'T'
+    jne .short_delete
+    mov ax,7143h
+    mov bx,3
+    mov cx,6543h
+    mov di,2c21h
+    jmp short .call
+.short_delete:
     mov ax,4100h                ; 'd'
 .call:
     stc

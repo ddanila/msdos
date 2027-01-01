@@ -64,6 +64,7 @@ group_main:
     case delete_while_listing,'delete_while_listing'
     case failed_move,'failed_move'
     case open_file,'open_file'
+    case dates,'dates'
     case stale_handle,'stale_handle'
     case device_path,'device_path'
     int 20h
@@ -422,6 +423,106 @@ failed_move:
     lfn 7143h
     ret
 
+; Dates by name, of a read-only file and of a directory.
+dates:
+    mov si,dated
+    mov cx,1
+    call create
+    mov [dated_handle],bx
+    mov dx,dated
+    mov bx,3
+    mov cx,6000h
+    mov di,2c21h
+    refuse 7143h,32             ; still open
+    mov ah,3eh
+    mov bx,[dated_handle]
+    int 21h
+    mov dx,dated
+    call .check
+    mov dx,dated
+    xor bx,bx
+    lfn 7143h
+    cmp cx,21h                  ; read-only, and archive as new files have
+    jne .wrong
+    mov dx,dated_dir
+    lfn 7139h
+    mov dx,dated_dir
+    call .check
+    mov dx,root
+    mov bx,4
+    refuse 7143h,5
+    mov dx,root
+    mov bx,3
+    refuse 7143h,5
+    mov dx,dated
+    mov bx,2
+    refuse 7143h,7100h
+    mov dx,dated
+    mov bx,9
+    refuse 7143h,7100h
+    mov dx,missing
+    mov bx,4
+    refuse 7143h,2
+    ret
+.wrong:
+    jmp bad
+.check:
+    mov [dated_name],dx
+    mov bx,3
+    mov cx,6543h
+    mov di,2c21h
+    mov si,7777h
+    lfn 7143h
+    mov dx,[dated_name]
+    mov bx,5
+    mov di,2d42h
+    lfn 7143h
+    mov dx,[dated_name]
+    mov bx,7
+    mov cx,1234h
+    mov di,2a65h
+    mov si,199
+    lfn 7143h
+    mov dx,[dated_name]
+    mov bx,4
+    lfn 7143h
+    cmp cx,6543h
+    jne .wrong
+    cmp di,2c21h
+    jne .wrong
+    mov dx,[dated_name]
+    mov bx,6
+    lfn 7143h
+    cmp di,2d42h
+    jne .wrong
+    mov dx,[dated_name]
+    mov bx,8
+    lfn 7143h
+    cmp cx,1234h
+    jne .wrong
+    cmp di,2a65h
+    jne .wrong
+    cmp si,199
+    jne .wrong
+    mov dx,[dated_name]         ; the same in a search
+    mov di,buf
+    mov cx,17h
+    mov si,1
+    lfn 714eh
+    mov bx,ax
+    lfn 71a1h
+    cmp word [buf+4],1234h
+    jne .wrong
+    cmp word [buf+6],2a65h
+    jne .wrong
+    cmp word [buf+14],2d42h
+    jne .wrong
+    cmp word [buf+20],6543h
+    jne .wrong
+    cmp word [buf+22],2c21h
+    jne .wrong
+    ret
+
 ; Renaming an open file moves its directory entry, and closing it would then
 ; lose the data.
 open_file:
@@ -746,6 +847,12 @@ accent_alias db 'C:\WORK\CAF',90h,'.TXT',0
 accent_new db 'C:\WORK\New caf',82h,'.txt',0
 accent_case db 'C:\WORK\Caf',90h,'.txt',0
 held db 'C:\WORK\Held.txt',0
+dated db 'C:\WORK\A file with dates.txt',0
+dated_dir db 'C:\WORK\A folder with dates',0
+missing db 'C:\WORK\Not there.txt',0
+root db 'C:\',0
+dated_name dw 0
+dated_handle dw 0
 held_case db 'C:\WORK\held.TXT',0
 held_other db 'C:\WORK\Held under another name.txt',0
 prn db 'PRN',0

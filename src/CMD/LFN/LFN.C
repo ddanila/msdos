@@ -690,6 +690,32 @@ static int rename_file(struct frame far *f)
     return 0;
 }
 
+/* Actions 3 to 8 of 7143h: set (odd) or get (even) the time and date of the
+ * last write, the date of the last access, and the time and date of creation
+ * with the units of 10 ms that DOS times lack. */
+static int dates(struct frame far *f, unsigned action)
+{
+    byte *r = from.entry.raw;
+    if (action < 3 || action > 8) return UNSUPPORTED;
+    if (!*from.leaf) return DENIED;             /* the root has no entry */
+    if (action & 1) {
+        /* Closing the file could write the old date back. */
+        if (is_open(&from.entry)) return SHARING;
+        used = 0;
+        r = edit(from.entry.slots[from.entry.count]);
+        if (!r || memcmp(r, from.entry.raw, 32)) return IO_ERROR;
+    }
+    switch (action) {
+    case 3: put(r + 22, f->cx); put(r + 24, f->di); break;
+    case 4: f->cx = word(r + 22); f->di = word(r + 24); break;
+    case 5: put(r + 18, f->di); break;
+    case 6: f->di = word(r + 18); break;
+    case 7: r[13] = f->si; put(r + 14, f->cx); put(r + 16, f->di); break;
+    case 8: f->si = r[13]; f->cx = word(r + 14); f->di = word(r + 16); break;
+    }
+    return action & 1 ? commit_records() : 0;
+}
+
 unsigned __cdecl service(struct frame far *f, unsigned called)
 {
     unsigned fn = f->ax & 255, attr = f->cx, drive;
@@ -765,7 +791,7 @@ unsigned __cdecl service(struct frame far *f, unsigned called)
         detach(&from.entry);
         return 0;
     case 0x43:
-        if ((f->bx & 255) > 1) return UNSUPPORTED;
+        if ((f->bx & 255) > 1) return dates(f, f->bx & 255);
         rc = simple(0x4300 | (f->bx & 255), from.sfn, NULL, &attr);
         f->cx = attr;
         return rc;

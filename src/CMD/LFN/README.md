@@ -15,7 +15,8 @@ AX=7100h. Conventional DOS calls still use short names.
 | AX | Operation |
 | --- | --- |
 | 7139h, 713Ah, 713Bh, 7147h | Create, remove, change and query directories |
-| 7141h, 7143h, 7156h | Delete one file, get/set attributes, rename |
+| 7141h, 7156h | Delete one file, rename |
+| 7143h, BL=0, 1 and 3 to 8 | Get/set attributes, and the dates of the last write, last access and creation |
 | 714Eh, 714Fh, 71A1h | Find first, find next, close a search |
 | 7160h | Translate paths between short and long forms |
 | 716Ch | Extended open, create and replace using DOS handles |
@@ -57,7 +58,7 @@ A new read-only file gets its attribute when the application closes it.
 
 Use LFN-aware applications for renames and deletions. Legacy software
 changing only the short entry can leave orphaned name slots. Renaming an open
-file is refused with a sharing violation. Avoid moving open files with
+file, or setting its dates by name, is refused with a sharing violation. Avoid moving open files with
 function 56h and using disk repair tools that discard VFAT entries.
 
 ## Verification
