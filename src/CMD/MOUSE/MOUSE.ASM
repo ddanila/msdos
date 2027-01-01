@@ -75,6 +75,7 @@ packet_length   db 0
 
 old33           dd 0
 old10           dd 0
+old19           dd 0
 old_irq         dd 0
 
 functions       dw reset, show, hide, status, set_position
@@ -158,6 +159,7 @@ reset:  call    erase
         mov     page_number,ax
         mov     handler_mask,ax
         mov     excluded,al
+        mov     in_handler,al           ; the last one may not have returned
         mov     di,offset presses
         mov     cx,18
         rep     stosw
@@ -670,6 +672,7 @@ new_mode:
         push    cs
         pop     ds
         mov     suspended,0
+        call    geometry                ; also while the cursor is hidden
         call    draw
         pop     es
         pop     ds
@@ -680,6 +683,42 @@ new_mode:
         pop     ax
         iret
 int10   endp
+
+; The system is loaded again, without a reset of the hardware. Nothing may lead
+; to this driver any more.
+int19   proc far
+        cli
+        cld
+        push    cs
+        pop     ds
+        call    hardware_off
+        cli
+        xor     ax,ax
+        mov     es,ax
+        mov     si,offset old10
+        mov     di,10h*4
+        movsw
+        movsw
+        mov     si,offset old19
+        mov     di,19h*4
+        movsw
+        movsw
+        mov     si,offset old33
+        mov     di,33h*4
+        movsw
+        movsw
+        cmp     serial_port,0
+        je      boot
+        mov     al,serial_irq
+        add     al,8
+        shl     ax,1
+        shl     ax,1
+        mov     di,ax
+        mov     si,offset old_irq
+        movsw
+        movsw
+boot:   jmp     old19
+int19   endp
 
 ; ---------------------------------------------------------------------------
 ; News from the mouse: AL = buttons, CX and DX = mickeys to the right and down.
@@ -771,6 +810,7 @@ ps2     proc far
         push    bp
         mov     bp,sp
         pushf
+        cli                             ; some BIOSes allow interrupts here
         push    ax
         push    bx
         push    cx
@@ -1153,6 +1193,13 @@ found:  push    dx
         int     21h
         mov     word ptr old10,bx
         mov     word ptr old10+2,es
+        mov     ax,3519h
+        int     21h
+        mov     word ptr old19,bx
+        mov     word ptr old19+2,es
+        mov     ax,2519h
+        mov     dx,offset int19
+        int     21h
         mov     ax,2533h
         mov     dx,offset int33
         int     21h
@@ -1190,6 +1237,10 @@ remove: mov     dx,offset absent_text
         mov     al,10h
         call    is_ours
         jne     not_last
+        mov     si,offset int19
+        mov     al,19h
+        call    is_ours
+        jne     not_last
         mov     di,es:serial_port
         or      di,di
         jz      can_stop
@@ -1210,6 +1261,9 @@ can_stop:
         int     21h
         lds     dx,es:old10
         mov     ax,2510h
+        int     21h
+        lds     dx,es:old19
+        mov     ax,2519h
         int     21h
         or      di,di
         jz      vectors_back
@@ -1292,11 +1346,16 @@ irq_known:
         add     dx,4
         mov     al,3                    ; power on
         out     dx,al
-        mov     cx,6
+        mov     di,16                   ; other bytes that may come before it
+find_m: mov     cx,6
         call    wait_byte
         jnc     not_serial
         cmp     al,'M'
-        jne     not_serial
+        je      is_mouse
+        dec     di
+        jnz     find_m
+        jmp     not_serial
+is_mouse:
         mov     cx,3
         call    wait_byte
         jnc     two_buttons

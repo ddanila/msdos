@@ -5,12 +5,13 @@
 ;   Q                               ends the program
 ; The answer to the start is "PROBE!" and the address of the record: CS and the
 ; offset of handler, then of the record, which handler fills with a count and
-; AX BX CX DX SI DI.
+; AX BX CX DX SI DI, and of escape, a handler that never returns.
 org 100h
         cld
         mov si, hello
         mov cx, hello_end - hello
         mov [hello_cs], cs
+        mov [stack], sp
         call send
 next:   call get
         cmp al, 'I'
@@ -87,6 +88,17 @@ handler:
         mov [cs:record + 12], di
         retf
 
+escape: mov ss, [cs:hello_cs]
+        mov sp, [cs:stack]
+        push cs
+        pop ds
+        push cs
+        pop es
+        cld
+        inc word [record]
+        sti
+        jmp next
+
 receive:
         call get
         mov [di], al
@@ -115,7 +127,8 @@ put:    push ax
         ret
 
 hello   db 'PROBE!'
-hello_cs dw 0, handler, record
+hello_cs dw 0, handler, record, escape
 hello_end:
+stack   dw 0
 registers times 7 dw 0
 record  times 7 dw 0

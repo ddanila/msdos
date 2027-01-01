@@ -10,6 +10,7 @@ import socket
 import struct
 import subprocess
 import tempfile
+import threading
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -22,7 +23,7 @@ UPPER = b'DEVICE=A:\\HIMEM.SYS /TESTMEM:OFF\r\nDEVICE=A:\\EMM386.EXE NOEMS\r\nDO
 class Machine:
     """A PC that runs the lines of a batch file; PROBE in them waits for us."""
 
-    def __init__(self, work, lines, arguments=(), config=b''):
+    def __init__(self, work, lines, arguments=(), config=b'', files={}):
         self.work = work
         work.mkdir()
         image = work / 'boot.img'
@@ -32,7 +33,7 @@ class Machine:
             subprocess.run(['nasm', '-f', 'bin', '-o', work / name, ROOT / 'tests' / source], check=True)
             subprocess.run(['mcopy', '-o', '-i', image, work / name, '::' + name], env=environment, check=True)
         text = '\r\n'.join(['@ECHO OFF', 'CTTY AUX', *lines, 'ECHO THE-END', 'QEXIT', ''])
-        for name, data in ('AUTOEXEC.BAT', text.encode()), ('CONFIG.SYS', config):
+        for name, data in ('AUTOEXEC.BAT', text.encode()), ('CONFIG.SYS', config), *files.items():
             subprocess.run(['mcopy', '-o', '-i', image, '-', '::' + name], input=data, env=environment, check=True)
         # A socket path has to be short.
         self.sockets = tempfile.TemporaryDirectory(prefix='mouse', dir='/tmp')
@@ -92,14 +93,16 @@ class Machine:
 
     def take(self, count):
         while len(self.text) < count:
-            self.text += self.serial.recv(4096)
+            data = self.serial.recv(4096)
+            assert data, 'the machine stopped'
+            self.text += data
         data, self.text = self.text[:count], self.text[count:]
         return data
 
     def probe(self):
         """Wait for the next PROBE; what was on the screen before it."""
         text = self.until(b'PROBE!')
-        self.segment, self.handler, self.record = struct.unpack('<3H', self.take(6))
+        self.segment, self.handler, self.record, self.escape = struct.unpack('<4H', self.take(8))
         return text
 
     def quit(self):
@@ -200,6 +203,15 @@ def check_hardware(machine, kind, irq):
     machine.send(release=LEFT)
     machine.wait(lambda: machine.mouse(6, 0)[1], 1)
     assert machine.calls()[0] == 8, 'reset must forget the handler'
+    if kind == 2:                               # the BIOS needs its PS/2 handler to return
+        machine.mouse(0x0C, cx=1, dx=machine.escape, es=machine.segment)
+        machine.send(x=8)
+        machine.wait(lambda: machine.calls()[0], 9)
+        machine.mouse(0)
+        machine.mouse(0x0C, cx=1, dx=machine.handler, es=machine.segment)
+        machine.send(x=8)
+        machine.wait(lambda: machine.calls()[0], 10)
+        machine.mouse(0)
 
 
 def check_functions(machine):
@@ -302,6 +314,14 @@ def check_functions(machine):
         assert machine.memory(segment, 0, 0x4000) == bytes(0x4000), mode
     machine.call(0x10, 3)
 
+    # Programs with a cursor of their own may set the mode last, and never show ours.
+    machine.mouse(0)
+    machine.call(0x10, 0x12)
+    machine.send(x=1)
+    machine.wait(machine.status, (0, 321, 100))
+    machine.call(0x10, 3)
+    assert machine.status() == (0, 320, 96)
+
     # Sensitivity, language, and off and on
     machine.mouse(0x1A, 30, 40, 50)
     assert machine.mouse(0x1B)[1:4] == (30, 40, 50)
@@ -327,7 +347,7 @@ def session(work, name, options, arguments, found, kind, irq, functions):
     lines = ['MEM /C > A.TXT', 'PROBE', 'ECHO 1', 'MOUSE' + options, 'IF ERRORLEVEL 1 ECHO FAILED', 'PROBE', 'ECHO 2', 'MOUSE', 'IF ERRORLEVEL 1 ECHO SECOND-REFUSED', 'PROBE',
              'ECHO 3', 'MOUSE OFF', 'IF ERRORLEVEL 1 ECHO FAILED', 'PROBE', 'MEM /C > B.TXT', 'ECHO 4',
              'MOUSE off', 'IF ERRORLEVEL 1 ECHO OFF-REFUSED', 'FC A.TXT B.TXT', 'PROBE', 'LH MOUSE' + options, 'PROBE', 'MEM /C', 'MOUSE OFF']
-    numbers = 0x10, 0x33, 0x0B, 0x0C
+    numbers = 0x10, 0x19, 0x33, 0x0B, 0x0C
     with Machine(work / name, lines, arguments, UPPER) as machine:
         machine.probe()
         before = vectors(machine, *numbers)
@@ -367,6 +387,60 @@ def session(work, name, options, arguments, found, kind, irq, functions):
     return '%s: movement, buttons, event handler, second copy, removal, upper memory (%s bytes)' % (name, total)
 
 
+def reboot(work, name, command, arguments):
+    """INT 19h loads DOS again and leaves the memory and most vectors alone."""
+    lines = ['IF EXIST AGAIN.TAG GOTO AGAIN', 'PROBE', command, 'ECHO 1 > AGAIN.TAG', 'PROBE', 'BOOT19', ':AGAIN', 'PROBE', command]
+    with Machine(work / name, lines + ['PROBE'], arguments, UPPER, {'BOOT19.COM': b'\xcd\x19'}) as machine:
+        machine.probe()
+        video = vectors(machine, 0x10)
+        machine.quit()
+        machine.probe()
+        machine.quit()
+        machine.probe()
+        assert vectors(machine, 0x10) == video, 'INT 10h still leads to the old driver'
+        assert machine.call(0x33, 0x4D4F, 0x5553)[1] != 0x5355, 'the old driver still answers'
+        machine.send(x=8, press=LEFT)
+        machine.send(release=LEFT)
+        machine.quit()
+        text = machine.probe()
+        assert 'installed for a' in text, text
+        machine.send(x=40)
+        machine.wait(machine.status, (0, 360, 96))
+    return name + ': works again after INT 19h'
+
+
+def noisy_mouse(work):
+    """A mouse that sends other bytes before its M."""
+    path = tempfile.mkdtemp(prefix='mouse', dir='/tmp')
+    listener = socket.socket(socket.AF_UNIX)
+    listener.bind(path + '/com2')
+    listener.listen(1)
+    listener.settimeout(20)
+    done = threading.Event()
+
+    def talk():
+        line = listener.accept()[0]
+        while not done.wait(.05):
+            try:
+                line.sendall(b'\0\0\0\0\0M3')
+            except OSError:
+                break
+        line.close()
+
+    thread = threading.Thread(target=talk)
+    thread.start()
+    try:
+        with Machine(work / 'noisy', ['MOUSE /C2'], ('-chardev', 'socket,id=com2,path=%s/com2' % path, '-serial', 'chardev:com2')) as machine:
+            text = machine.until(b'THE-END')
+    finally:
+        done.set()
+        thread.join()
+        listener.close()
+        shutil.rmtree(path)
+    assert 'installed for a serial mouse' in text, text
+    return 'noisy serial mouse'
+
+
 def no_mouse(work):
     """Without a mouse nothing stays resident, and COM1 works as before."""
     bad = ['MOUSE /X', 'MOUSE /C3', 'MOUSE /C1X', 'MOUSE ON', 'MOUSE OFFX', 'MOUSE /C', 'MOUSE OF']
@@ -399,9 +473,18 @@ def main():
         jobs = [pool.submit(session, work, 'PS2', '', (), 'installed for a PS/2 mouse', 4, 0, True),
                 pool.submit(session, work, 'COM2', ' /C2', com2, 'installed for a serial mouse', 2, 3, False),
                 pool.submit(session, work, 'COM2 found by itself', '', (*com2, '-machine', 'pc,i8042=off'), 'installed for a serial mouse', 2, 3, False),
+                pool.submit(reboot, work, 'PS2 reboot', 'LH MOUSE', ()),
+                pool.submit(reboot, work, 'COM2 reboot', 'MOUSE /C2', com2),
+                pool.submit(noisy_mouse, work),
                 pool.submit(no_mouse, work)]
+        failures = [job.exception() for job in jobs if job.exception()]
         for job in jobs:
-            print('  PASS: ' + job.result())
+            if not job.exception():
+                print('  PASS: ' + job.result())
+        for failure in failures:
+            print('  FAIL: %s' % failure)
+        if failures:
+            raise failures[0]
 
 
 if __name__ == '__main__':
