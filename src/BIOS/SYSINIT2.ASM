@@ -699,15 +699,31 @@ NEWLINE:invoke	GETCHR			;SKIP NON-CONTROL CHARACTERS
 	invoke	GETCHR
 	return
 
+; Convert CONFIG.SYS to upper case, except for the values of SET lines.
+; DL: 0 convert the line, 1 SET line before the equals sign, 2 behind it
 MAPCASE:
 	PUSH	CX
+	PUSH	DX
 	PUSH	SI
 	PUSH	DS
 	PUSH	ES
 	POP	DS
 	XOR	SI,SI
+	CALL	IsSetLine
 CONVLOOP:
 	LODSB
+	CMP	AL,LF
+	JNE	CONVSAME
+	CALL	IsSetLine
+	JMP	SHORT NOCONV
+CONVSAME:
+	CMP	DL,1
+	JB	CONVCHAR
+	JA	NOCONV
+	CMP	AL,'='
+	JNE	CONVCHAR
+	INC	DX
+CONVCHAR:
 
 	IF	KANJI
 	CALL	TESTKANJ
@@ -730,7 +746,43 @@ NOCONV:
 CONVDONE:
 	POP	DS
 	POP	SI
+	POP	DX
 	POP	CX
+	return
+
+; DL = 1 if the line at DS:SI, with CX bytes left in the file, is a SET line.
+IsSetLine:
+	PUSH	AX
+	PUSH	CX
+	PUSH	SI
+	XOR	DX,DX
+IsSetLineBlank:
+	LODSB
+	CMP	AL,LF
+	JE	IsSetLineDone
+	CMP	AL,' '
+	JA	IsSetLineName
+	LOOP	IsSetLineBlank
+	JMP	SHORT IsSetLineDone
+IsSetLineName:
+	AND	AL,0DFH
+	CMP	AL,'S'
+	JNE	IsSetLineDone
+	LODSW
+	AND	AX,0DFDFH
+	CMP	AX,'TE'
+	JNE	IsSetLineDone
+	LODSB
+	CMP	AL,' '
+	JE	IsSetLineYes
+	CMP	AL,9
+	JNE	IsSetLineDone
+IsSetLineYes:
+	INC	DX
+IsSetLineDone:
+	POP	SI
+	POP	CX
+	POP	AX
 	return
 
 	IF	KANJI
