@@ -9,6 +9,7 @@ RUN apt-get update -q \
       make \
       nasm \
       python3 \
+      python3-pil \
       dosbox-x \
       qemu-system-x86 \
       mtools \

@@ -35,7 +35,38 @@ jobs:
       - name: Fast tests
         run: make -j"$(nproc)" -Otarget test-fast
 
-  # The complete suite. The other jobs need this one and are skipped with it.
+  # The complete suite. Most other jobs need this one and are skipped with it.
+  locale:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        tests: [test-ru, test-baltic-resources, test-baltic-country, test-baltic-keyboard, test-baltic]
+    container:
+      image: ghcr.io/${{ github.repository }}/ci:latest
+      options: --device /dev/kvm
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          submodules: recursive
+
+      - name: Build
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          chmod 666 /dev/kvm
+          make -C kvikdos kvikdos-soft
+          ./jwasm/build.sh
+          make -j"$(nproc)" -Otarget deploy
+
+      - name: Run ${{ matrix.tests }}
+        run: make -k ${{ matrix.tests }}
+        env:
+          FAIL_ON_SKIP: 1
+
   build:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
@@ -65,8 +96,8 @@ jobs:
       - name: Build all modules (make)
         run: make
 
-      - name: Run integration tests (make test)
-        run: make test
+      - name: Run integration tests (make test-main)
+        run: make test-main
         env:
           FAIL_ON_SKIP: 1
         timeout-minutes: 30
