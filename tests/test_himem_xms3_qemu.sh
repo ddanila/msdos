@@ -28,5 +28,5 @@ timeout 25 qemu-system-i386 \
     -device isa-debug-exit,iobase=0xf4,iosize=0x04 >"$LOG" 2>&1 || true
 
 grep -Fq HIMEM_XMS3_PASS "$LOG"
-! grep -Fq HIMEM_XMS3_FAIL "$LOG"
+! grep -Fq HIMEM_XMS3_FAIL "$LOG" || exit 1
 echo '  PASS: HIMEM XMS 3.0 identity and 32-bit memory APIs'

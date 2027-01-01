@@ -130,8 +130,8 @@ PY
         -boot a -serial stdio -no-reboot \
         -device isa-debug-exit,iobase=0xf4,iosize=0x04 >"$log" 2>&1 || true
     grep -Fq "DEFRAG_ERROR_${kind}_PASS" "$log"
-    ! grep -Fq 'DEFRAG_ERRORLEVEL_FAIL' "$log"
-    [[ "$(sha256sum "$image" | awk '{print $1}')" == "$before" ]]
+    ! grep -Fq 'DEFRAG_ERRORLEVEL_FAIL' "$log" || exit 1
+    [[ "$(sha256sum "$image" | awk '{print $1}')" == "$before" ]] || exit 1
     echo "  PASS: DEFRAG rejects $kind metadata with errorlevel $expected and no writes"
 }
 

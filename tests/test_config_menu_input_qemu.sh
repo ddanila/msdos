@@ -29,7 +29,7 @@ mcopy -o -i "$IMAGE" "$EXIT_COM" ::QEXIT.COM
     printf 'submenu=missing,This missing submenu must be hidden\r\n'
     printf 'menuitem=one,Keyboard-selected configuration\r\n'
     printf 'menuitem=two,Timeout configuration\r\n'
-    printf 'menudefault=two,10\r\n'
+    printf 'menudefault=two,60\r\n'
     # MENUCOLOR is intentionally after the items: it applies to the whole menu.
     printf 'menucolor=15,1\r\n'
     printf '[one]\r\n'
@@ -62,32 +62,29 @@ done
     exit 1
 }
 
-# Let SYSINIT reach the menu, exercise invalid-key recovery, then choose item 1.
-sleep 1
-printf 'screendump %s\nsendkey x\nsendkey 1\n' "$SCREEN" |
-    nc -w 1 -U "$MONITOR" >/dev/null
-
-for _ in $(seq 1 20); do
-    [[ -s "$SCREEN" ]] && break
-    sleep 0.1
+# Wait for the menu with its blue background, try an invalid key, choose item 1.
+menu_is_blue() {
+    rm -f "$SCREEN"
+    printf 'screendump %s\n' "$SCREEN" | nc -w 1 -U "$MONITOR" >/dev/null
+    [[ -s "$SCREEN" ]] || return 1
+    local header red green blue
+    header=$(head -n 3 "$SCREEN" | wc -c | tr -d ' ')
+    read -r red green blue < <(
+        dd if="$SCREEN" bs=1 skip=$((header + (390 * 720 + 700) * 3)) count=3 2>/dev/null |
+            od -An -tu1
+    ) || return 1
+    [[ "$red $green $blue" == '0 0 168' || "$red $green $blue" == '0 0 170' ]] || return 1
+}
+BLUE=
+for _ in $(seq 1 30); do
+    if menu_is_blue; then BLUE=1; break; fi
+    sleep 0.2
 done
-[[ -s "$SCREEN" ]] || {
-    echo 'FAIL: CONFIG menu screen capture was not created' >&2
+[[ -n "$BLUE" ]] || {
+    echo 'FAIL: MENUCOLOR did not produce a blue screen background' >&2
     exit 1
 }
-HEADER_BYTES=$(head -n 3 "$SCREEN" | wc -c | tr -d ' ')
-PIXEL_OFFSET=$((HEADER_BYTES + (390 * 720 + 700) * 3))
-read -r RED GREEN BLUE < <(
-    dd if="$SCREEN" bs=1 skip="$PIXEL_OFFSET" count=3 2>/dev/null |
-        od -An -tu1
-)
-case "$RED $GREEN $BLUE" in
-    '0 0 168'|'0 0 170') ;;
-    *)
-        echo 'FAIL: MENUCOLOR did not produce a blue screen background' >&2
-        exit 1
-        ;;
-esac
+printf 'sendkey x\nsendkey 1\n' | nc -w 1 -U "$MONITOR" >/dev/null
 
 for _ in $(seq 1 100); do
     if grep -Fq 'CONFIG_MENU_INPUT=one/ONE' "$LOG" 2>/dev/null; then

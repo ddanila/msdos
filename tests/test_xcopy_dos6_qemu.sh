@@ -52,6 +52,6 @@ grep -Fq NEW <<<"$(mtype -i "$IMAGE" ::DSTY/FILE.TXT)"
 grep -Fq OLD <<<"$(mtype -i "$IMAGE" ::DSTN/FILE.TXT)"
 for dir in DSTENV DSTOVR; do grep -Fq NEW <<<"$(mtype -i "$IMAGE" "::$dir/FILE.TXT")"; done
 grep -Fq VISIBLE <<<"$(mtype -i "$IMAGE" ::ATTRDST/VISIBLE.TXT)"
-! mdir -i "$IMAGE" ::ATTRDST/HIDDEN.TXT >/dev/null 2>&1
-! mdir -i "$IMAGE" ::ATTRDST/SYSTEM.TXT >/dev/null 2>&1
+! mdir -i "$IMAGE" ::ATTRDST/HIDDEN.TXT >/dev/null 2>&1 || exit 1
+! mdir -i "$IMAGE" ::ATTRDST/SYSTEM.TXT >/dev/null 2>&1 || exit 1
 echo '  PASS: XCOPY /Y, /-Y, COPYCMD precedence, and hidden/system exclusion'

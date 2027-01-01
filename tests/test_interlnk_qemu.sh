@@ -80,7 +80,7 @@ mcopy -o -i "$CLIENT_IMAGE" "$OFFLINE_CONTINUE" ::OFFLINE.COM
 mcopy -o -i "$CLIENT_IMAGE" "$MAPPING_PROBE" ::MAPPING.COM
 mcopy -o -i "$CLIENT_IMAGE" "$QEXIT" ::QEXIT.COM
 printf 'LASTDRIVE=Z\r\nDEVICE=A:\\INTERLNK.EXE /DRIVES:2 /NOSCAN /BAUD:57600\r\n' | mcopy -o -i "$CLIENT_IMAGE" - ::CONFIG.SYS
-printf '@ECHO OFF\r\nOFFLINE.COM\r\nIF ERRORLEVEL 1 ECHO failed>RECONERR.TAG\r\nINTERLNK C:=B:\r\nINTERLNK D:=\r\nMAPPING.COM\r\nILPROBE.COM\r\nQEXIT.COM\r\n' | mcopy -o -i "$CLIENT_IMAGE" - ::AUTOEXEC.BAT
+printf '@ECHO OFF\r\nOFFLINE.COM\r\nINTERLNK C:=B:\r\nINTERLNK D:=\r\nMAPPING.COM\r\nILPROBE.COM\r\nQEXIT.COM\r\n' | mcopy -o -i "$CLIENT_IMAGE" - ::AUTOEXEC.BAT
 
 rm -f "$LOG" "$SERVER_LOG" "$CLIENT_LOG" \
     "$PRINTER1_OUT" "$PRINTER2_OUT" "$PRINTER3_OUT"
@@ -124,6 +124,7 @@ grep -Fq 'INTERLNK_TRANSPORT_PASS' "$LOG" || {
     cat "$CLIENT_LOG" >&2
     exit 1
 }
+grep -Fq 'INTERLNK_OFFLINE_PASS' "$LOG"     # the reconnect before the transfers
 grep -Fq 'INTERLNK_MAPPING_PASS' "$LOG"
 grep -Fq 'blackout dropped sector response 3' "$OUT/interlnk-proxy.log"
 grep -Fq 'truncated sector response 5' "$OUT/interlnk-proxy.log"
@@ -153,8 +154,7 @@ grep -Fq 'printer request unit 0 byte 48' "$OUT/interlnk-proxy.log"
 grep -Fq 'printer request unit 1 byte 46' "$OUT/interlnk-proxy.log"
 grep -Fq 'printer request unit 1 byte 49' "$OUT/interlnk-proxy.log"
 grep -Fq 'printer request unit 2 byte 47' "$OUT/interlnk-proxy.log"
-! grep -Fq 'printer request unit 0 byte 4a' "$OUT/interlnk-proxy.log"
-! grep -Fq 'RECONERR.TAG' <<<"$(mdir -b -i "$CLIENT_IMAGE" :: 2>/dev/null)"
+! grep -Fq 'printer request unit 0 byte 4a' "$OUT/interlnk-proxy.log" || exit 1
 grep -qx '001122334455aaff' <<<"$(mcopy -i "$SERVER_IMAGE" ::WRITTEN.BIN - 2>/dev/null | od -An -tx1 | tr -d ' \n')"
 grep -qx 'fedcba9876543210' <<<"$(mcopy -i "$SERVER_IMAGE_TWO" ::WRITTN2.BIN - 2>/dev/null | od -An -tx1 | tr -d ' \n')"
 grep -qx '50444548' <<<"$(od -An -tx1 "$PRINTER1_OUT" | tr -d ' \n')"
@@ -178,7 +178,7 @@ timeout 15 qemu-system-i386 \
     >/dev/null 2>&1
 DISCONNECTED_RC=$?
 set -e
-[[ $DISCONNECTED_RC -ne 124 ]]
+[[ $DISCONNECTED_RC -ne 124 ]] || exit 1
 grep -Fq 'INTERLNK_OFFLINE_PASS' "$DISCONNECTED_LOG"
 echo '  PASS: Interlnk remains installed offline and /NOPRINTER suppresses its printer hook'
 

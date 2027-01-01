@@ -34,13 +34,13 @@ for variant in good wrong-address wrong-data wrong-descriptor; do
             -drive "if=floppy,index=0,format=raw,file=$prefix.img" \
             -device isa-debug-exit,iobase=0xf4,iosize=0x04 > "$prefix.log" 2>&1 || result=$?
         if [[ "$variant" == good ]]; then
-            [[ "$result" == 33 ]]
+            [[ "$result" == 33 ]] || exit 1
             grep -q '^XMS_EMM_MODE_PASS' "$prefix.log"
-            ! grep -q 'XMS_EMM_MODE_FAIL' "$prefix.log"
+            ! grep -q 'XMS_EMM_MODE_FAIL' "$prefix.log" || exit 1
         else
-            [[ "$result" == 35 ]]
+            [[ "$result" == 35 ]] || exit 1
             grep -q '^XMS_EMM_MODE_FAIL' "$prefix.log"
-            ! grep -q 'XMS_EMM_MODE_PASS' "$prefix.log"
+            ! grep -q 'XMS_EMM_MODE_PASS' "$prefix.log" || exit 1
         fi
         echo "PASS: $variant DOS=$residency"
     done

@@ -25,7 +25,7 @@ for _ in $(seq 1 20); do
     [[ -S "$QMP" ]] && break
     sleep 0.2
 done
-[[ -S "$QMP" ]]
+[[ -S "$QMP" ]] || exit 1
 
 python3 "$ROOT/tests/screen_expect.py" "$QMP" "$SCREEN" \
     'Process line? [Y,N]' 'y+n+y' \
@@ -36,6 +36,6 @@ wait "$QEMU_PID" 2>/dev/null || true
 QEMU_PID=
 
 grep -Fq ONE <<<"$(mtype -i "$IMAGE" ::ONE.TXT)"
-! mdir -i "$IMAGE" ::SKIP.TXT >/dev/null 2>&1
+! mdir -i "$IMAGE" ::SKIP.TXT >/dev/null 2>&1 || exit 1
 grep -Fq THREE <<<"$(mtype -i "$IMAGE" ::THREE.TXT)"
 echo '  PASS: COMMAND /Y selectively executes /C batch lines'

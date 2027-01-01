@@ -51,8 +51,8 @@ run_case R 'SCANDISK B: /CHECKONLY /NOSUMMARY' "$READ_LOG"
 grep -Fq 'A file allocation table cannot be read.' "$READ_LOG"
 grep -Fq 'ScanDisk was stopped after a physical disk read failure.' "$READ_LOG"
 grep -Fq 'LEVEL_3' "$READ_LOG"
-! grep -Fq 'LEVEL_4' "$READ_LOG"
-! grep -Fq 'Lost clusters were found.' "$READ_LOG"
+! grep -Fq 'LEVEL_4' "$READ_LOG" || exit 1
+! grep -Fq 'Lost clusters were found.' "$READ_LOG" || exit 1
 cmp -s "$TARGET" "$PRISTINE"
 
 WRITE_LOG="$OUT/scandisk-error-write.log"
@@ -60,7 +60,7 @@ run_case W 'SCANDISK B: /CHECKONLY /SURFACE /NOSUMMARY' "$WRITE_LOG"
 grep -Fq 'An unreadable data cluster was found.' "$WRITE_LOG"
 grep -Fq 'LEVEL_255' "$WRITE_LOG"
 payload="$(mcopy -i "$TARGET" ::CONTROL.TXT - 2>/dev/null | tr -d '\r\n')"
-[[ "$payload" == 'persistent I/O fault control payload' ]]
+[[ "$payload" == 'persistent I/O fault control payload' ]] || exit 1
 cmp -s "$TARGET" "$PRISTINE"
 
 echo '  PASS: ScanDisk sustained-read abort and exhausted-write refusal contracts'

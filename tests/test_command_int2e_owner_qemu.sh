@@ -44,13 +44,13 @@ for mode in LOW HIGH; do
         -drive "if=floppy,index=0,format=raw,file=$disk" -boot a -serial stdio -no-reboot \
         -device isa-debug-exit,iobase=0xf4,iosize=0x04 > "$prefix.log" 2>&1 || result=$?
     if [[ "$variant" == good ]]; then
-        [[ "$result" == 33 ]]
+        [[ "$result" == 33 ]] || exit 1
         grep -q 'COMMAND_INT2E_OWNER_PASS' "$prefix.log"
-        ! grep -q 'COMMAND_INT2E_OWNER_FAIL' "$prefix.log"
+        ! grep -q 'COMMAND_INT2E_OWNER_FAIL' "$prefix.log" || exit 1
     else
-        [[ "$result" == 35 ]]
+        [[ "$result" == 35 ]] || exit 1
         grep -q 'COMMAND_INT2E_OWNER_FAIL' "$prefix.log"
-        ! grep -q 'COMMAND_INT2E_OWNER_PASS' "$prefix.log"
+        ! grep -q 'COMMAND_INT2E_OWNER_PASS' "$prefix.log" || exit 1
     fi
     echo "PASS: $variant DOS=$mode"
 done

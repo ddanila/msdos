@@ -57,6 +57,7 @@ help:
 	    '  doctor         Check host tools, assembler and submodules' \
 	    '  all            Build the system (default)' \
 	    '  deploy         Build out/floppy.img' \
+	    '  test-other     Run the tests that are in no other run (use -j4)' \
 	    '  lfn-floppy     Build out/floppy-lfn.img with LFN.EXE' \
 	    '  run-boot       Deploy and boot the floppy in QEMU' \
 	    '  distribution   Build the installation disk set' \
@@ -682,6 +683,10 @@ test: test-fc-qemu
 test-fc-qemu: deploy $(KVIKDOS_SOFT_BIN)
 	python3 tests/test_fc_version.py
 	python3 tests/test_fc_qemu.py
+
+test: test-check-style
+test-check-style:
+	python3 tests/test_check_style.py
 
 test-choice: $(CHOICE_OUT) $(KVIKDOS_SOFT_BIN)
 	bash tests/test_choice.sh
@@ -1597,12 +1602,36 @@ TEST_FAST := test-first-environment-qemu test-config-set-qemu test-baltic-countr
     test-utility-parser-coverage-manifest test-vc-memory-report
 TEST_FAST += test-label test-int21-file-memory-qemu test-int21-path-errors-qemu \
     test-lfn-qemu test-lfn-stress-qemu
+TEST_FAST += test-check-style
 .PHONY: test-fast
 test-fast: LFN_STRESS = --seeds 1 --steps 120
 # Wait for the build: some of these tests read files that it writes.
 $(TEST_FAST): | $(KVIKDOS_SOFT_BIN) deploy
 test-fast: $(TEST_FAST) lfn
 	bash tests/run_tests.sh
+
+# Tests that neither "make test" nor CI runs. Use -j4; they take a few minutes.
+TEST_OTHER := \
+    test-bios-ansi-tables-qemu test-bios-buffer-capacity-qemu \
+    test-bios-character-requests-qemu test-bios-dispatch-hma-qemu \
+    test-bios-early-boot-qemu test-bios-high-payload test-bios-high-rom-qemu \
+    test-bios-low-boot-qemu test-bios-payload-qemu test-bios-rebase-qemu \
+    test-bios-rebase-scan-qemu test-bios-service-crossings \
+    test-bios-share-tables-qemu test-bios-tail-boot-qemu test-bios-umb-io-qemu \
+    test-bios-upper-tables-qemu test-command-critical-split-qemu \
+    test-command-int2e-owner-qemu test-command-resident-binding-qemu \
+    test-command-step-qemu test-compat-bpb-qemu test-config-menu-input-qemu \
+    test-config-menu-qemu test-config-numlock-qemu test-copy-policy-qemu \
+    test-dos-sda-qemu test-emm-init-phases test-emm-xms-owner-qemu \
+    test-emm386-frames-qemu test-high-cds-qemu test-mirror-unformat-qemu \
+    test-move-block-abi-qemu test-move-block-cleanup-qemu test-msd-qemu \
+    test-qemu-near-call-wrap test-smartdrv-runtime-qemu test-startup-keys-qemu \
+    test-sys-hdd-qemu test-umb-subpage-discovery-qemu test-umb-subpage-mapping-qemu \
+    test-undelete-qemu test-xcopy-dos6-qemu test-xms-allocator-owner-qemu \
+    test-xms-emm-mode-qemu test-xms-entry-handoff-qemu
+.PHONY: test-other
+$(TEST_OTHER): | deploy
+test-other: $(TEST_OTHER)
 
 test-lfn-qemu: lfn
 	bash tests/test_lfn_qemu.sh

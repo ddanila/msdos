@@ -35,7 +35,7 @@ timeout 45 qemu-system-i386 -display none -monitor none -m 4 \
 
 grep -Fq 'Minimal startup-disk installation to B:\DOS' "$LOG"
 grep -q 'Setup completed successfully' "$LOG"
-! grep -q SETUP_FLOPPY_FAILED "$LOG"
+! grep -q SETUP_FLOPPY_FAILED "$LOG" || exit 1
 grep -q 'Windows companion programs' "$LOG"
 grep -q SETUP_WINDOWS_EXCLUDED "$LOG"
 grep -q SETUP_FLOPPY_DONE "$LOG"
@@ -43,7 +43,7 @@ for path in IO.SYS MSDOS.SYS COMMAND.COM DOS/COMMAND.COM DOS/SYS.COM \
             DOS/FORMAT.COM DOS/FDISK.EXE DOS/SETUP.EXE CONFIG.SYS AUTOEXEC.BAT; do
     mdir -a -i "$TARGET" "::$path" >/dev/null
 done
-! mdir -i "$TARGET" ::DOS/EMM386.EXE >/dev/null 2>&1
+! mdir -i "$TARGET" ::DOS/EMM386.EXE >/dev/null 2>&1 || exit 1
 config="$(mtype -i "$TARGET" ::CONFIG.SYS | tr -d '\r')"
 autoexec="$(mtype -i "$TARGET" ::AUTOEXEC.BAT | tr -d '\r')"
 grep -q 'FILES=20' <<<"$config"

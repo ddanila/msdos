@@ -72,7 +72,7 @@ if [[ -z "$upper_kib" || "$upper_kib" -lt 95 || "$upper_kib" -gt 128 ]]; then
     exit 1
 fi
 grep -q '^ECHO LARGE$' <<<"$autoexec"
-! grep -q '^LH ECHO LARGE$' <<<"$autoexec"
+! grep -q '^LH ECHO LARGE$' <<<"$autoexec" || exit 1
 grep -Eq '^LH /L:[0-9]+,48800 ECHO MEDIUM1$' <<<"$autoexec"
 grep -Eq '^LH /L:[0-9]+,48800 ECHO MEDIUM2$' <<<"$autoexec"
 grep -q 'TSRs placed high by measured optimizer: 2, 6000 paragraphs' <<<"$status"

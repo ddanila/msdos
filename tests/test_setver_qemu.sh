@@ -202,9 +202,9 @@ if [[ "$MODE" == high ]]; then
             exit 1
         }
     done
-    [[ $(grep -c '^SETVER_HIGH_LOW_OWNER=' "$LOG") -eq 12 ]]
-    [[ $(grep -c '^SETVER_HIGH_LOW_OWNER=' "$REBOOT_LOG") -eq 1 ]]
-    [[ $(grep -c '^SETVER_HIGH_LOW_OWNER=' "$CLEAR_LOG") -eq 1 ]]
+    [[ $(grep -c '^SETVER_HIGH_LOW_OWNER=' "$LOG") -eq 12 ]] || exit 1
+    [[ $(grep -c '^SETVER_HIGH_LOW_OWNER=' "$REBOOT_LOG") -eq 1 ]] || exit 1
+    [[ $(grep -c '^SETVER_HIGH_LOW_OWNER=' "$CLEAR_LOG") -eq 1 ]] || exit 1
     owners=$(grep -h '^SETVER_HIGH_LOW_OWNER=' "$LOG" "$REBOOT_LOG" "$CLEAR_LOG" | sort -u)
     [[ $(printf '%s\n' "$owners" | wc -l) -eq 1 ]] || {
         echo 'FAIL: SETVER public table owner changed across boots' >&2

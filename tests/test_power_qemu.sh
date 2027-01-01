@@ -53,8 +53,8 @@ grep -Eq 'CPU: idle [0-9]+% of time\.' "$LOG"
 grep -Fq 'AC Line Status : ONLINE' "$LOG"
 grep -Fq POWER_IDLE_PASS "$LOG"
 grep -Fq 'Invalid parameter - adv:fast' "$LOG"
-! grep -Fq POWER_REJECT_PASS "$LOG"
-! grep -Fq POWER_IDLE_FAIL "$LOG"
+! grep -Fq POWER_REJECT_PASS "$LOG" || exit 1
+! grep -Fq POWER_IDLE_FAIL "$LOG" || exit 1
 echo '  PASS: POWER device, retail status, controller modes, and idle action'
 
 cp "$BASE" "$MISSING_IMAGE"
@@ -73,7 +73,7 @@ timeout 25 qemu-system-i386 -display none -monitor none -machine pc -cpu 486 -m 
     </dev/null >"$MISSING_LOG" 2>&1 || true
 grep -Fq 'Power Manager (POWER.EXE) not installed.' "$MISSING_LOG"
 grep -Fq POWER_MISSING_LEVEL1 "$MISSING_LOG"
-! grep -Fq POWER_MISSING_BAD_LEVEL "$MISSING_LOG"
+! grep -Fq POWER_MISSING_BAD_LEVEL "$MISSING_LOG" || exit 1
 echo '  PASS: POWER matches the retail missing-driver diagnostic and errorlevel'
 
 cp "$BASE" "$APM_IMAGE"
@@ -93,5 +93,5 @@ timeout 25 qemu-system-i386 -display none -monitor none -machine pc -cpu 486 -m 
     -device isa-debug-exit,iobase=0xf4,iosize=0x04 \
     </dev/null >"$APM_LOG" 2>&1 || true
 grep -Fq POWER_APM_PASS "$APM_LOG"
-! grep -Fq POWER_APM_FAIL "$APM_LOG"
+! grep -Fq POWER_APM_FAIL "$APM_LOG" || exit 1
 echo '  PASS: POWER connects, enables, disables, re-enables, and idles through APM'

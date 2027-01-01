@@ -175,8 +175,8 @@ def main():
     scratch = Path(tempfile.mkdtemp(prefix="bios-low-boot-", dir=ROOT / "out"))
     if args.reverse_umb_backing:
         fixture = scratch / "memm-fixture"
-        for directory in ("MEMM", "EMM"):
-            shutil.copytree(ROOT / "src/MEMM" / directory, fixture / "MEMM" / directory,
+        for directory in ("MEMM/MEMM", "MEMM/EMM", "INC", "DEV/HIMEM"):
+            shutil.copytree(ROOT / "src" / directory, fixture / directory,
                             ignore=shutil.ignore_patterns("*.OBJ", "*.LIB", "EMM386.EXE"))
         run(["make", "-s", f"SRC={fixture}",
              "MEMM_AFLAGS=-Mx -t -DI386 -DNoBugMode -DNOHIMEM -DUMB_TEST_REVERSE_FREE -I. -I..\\EMM",
