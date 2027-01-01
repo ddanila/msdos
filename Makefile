@@ -1570,6 +1570,34 @@ test-lfn-stress-qemu: deploy lfn
 
 test: lfn test-lfn-qemu test-lfn-stress-qemu
 
+# The long locale tests in groups of similar length. "make test" includes them;
+# CI runs each group in a job of its own, and test-main for the rest.
+TEST_RU := \
+    test-ru-contract test-ru-country-qemu test-ru-country-records test-ru-cpi \
+    test-ru-display-qemu test-ru-files-qemu test-ru-font-sources \
+    test-ru-install-qemu test-ru-keyboard-qemu test-ru-keyboard-records \
+    test-ru-profiles-qemu test-ru-text-qemu test-supplemental-locale-qemu
+TEST_BALTIC_RESOURCES := \
+    test-baltic-country-resources-qemu
+TEST_BALTIC_COUNTRY := \
+    test-baltic-country-boot-qemu test-baltic-country-qemu
+TEST_BALTIC := \
+    test-baltic-country-contract test-baltic-country-records test-baltic-cpi \
+    test-baltic-display-qemu test-baltic-files-qemu test-baltic-font-resources-qemu \
+    test-baltic-font-sources test-baltic-install-qemu \
+    test-baltic-installed-resources-qemu test-baltic-installed-workflows-qemu \
+    test-baltic-keyboard-contract test-baltic-keyboard-lifecycle-qemu \
+    test-baltic-keyboard-pending-qemu test-baltic-keyboard-qemu \
+    test-baltic-keyboard-records test-baltic-keyboard-resources-qemu \
+    test-baltic-keyboard-selection-qemu test-baltic-text-qemu
+.PHONY: test-main test-ru test-baltic-resources test-baltic-country test-baltic
+test-ru: $(TEST_RU)
+test-baltic-resources: $(TEST_BALTIC_RESOURCES)
+test-baltic-country: $(TEST_BALTIC_COUNTRY)
+test-baltic: $(TEST_BALTIC)
+test-main:
+	$(MAKE) test $(addprefix -o ,$(TEST_RU) $(TEST_BALTIC_RESOURCES) $(TEST_BALTIC_COUNTRY) $(TEST_BALTIC))
+
 # What CI runs for a push or a pull request: the checks without an emulator,
 # a few DOS boots, and a short LFN stress run.
 TEST_FAST := test-baltic-country-contract test-baltic-country-records \
