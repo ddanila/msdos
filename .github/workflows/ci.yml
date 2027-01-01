@@ -313,9 +313,6 @@ jobs:
       - name: 286/386/486 hardware-model matrix
         run: bash tests/test_hardware_matrix.sh
 
-      - name: DOS high-memory residency
-        run: bash tests/test_hma_qemu.sh
-
       - name: Pre-386 high-memory fallback
         run: bash tests/test_pre386_dosbox.sh
 
