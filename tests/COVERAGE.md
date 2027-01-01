@@ -167,8 +167,8 @@ python3 tests/test_software_reboot_qemu.py out/memory-candidate/candidate.img --
 
 Build options, commands, maps, hashes, and provider evidence remain in the
 private output directory. The [qualification record](memory_stabilization_baseline.json)
-retains the tested identities and outcomes. Remaining stabilization work stays
-in [TODO.md](../TODO.md).
+retains the tested identities and outcomes. For a changed composition, follow
+the [stabilization subplan](../MEMORY.md#stabilization-subplan).
 
 The composed failure/ownership campaign uses private variants of that frozen
 build, reconstructing the original provider and BIOS before introducing faults:

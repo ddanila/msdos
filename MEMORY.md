@@ -92,7 +92,13 @@ for focused reproduction commands.
 - UMB acquisition and publication are transactional. Failed initialization must
   release reservations and expose no partial arena. The signed SYSINIT handoff
   is private; ordinary callers retain the public invalid-function result.
-- HIMEM owns standalone XMS/HMA/A20 services. In paired-provider experiments,
+- With `DOS=UMB` or `DOS=LOW,UMB`, leave the HMA available to applications.
+  The INT 2Fh/1232h query also claims the HMA. Keep the
+  [CDS](src/BIOS/CDSUPPER.INC) and [file table](src/BIOS/TABLEUMB.INC)
+  moves conditional on a HIGH request. When changing these paths, verify
+  that an XMS client can request and release the free HMA after boot in
+  both low configurations. A successful boot alone cannot establish this.
+- HIMEM owns standalone XMS/HMA/A20 services. In paired-provider builds,
   transfer allocator authority exactly once while preserving cached entries,
   live handles, locks, addresses, and data. An ambiguous publication result
   must not reactivate a stale bootstrap allocator.
@@ -100,8 +106,11 @@ for focused reproduction commands.
   EMS mapping changes and cannot disappear while clients still own them.
   Manager OFF/error continuation must respect live upper-memory and EMS owners.
 - Keep standalone HIMEM, third-party XMS providers, and the 286 fallback usable.
-  EMM386 requires a 386; it may decline its private UMB integration with an
-  unfamiliar XMS provider but must not damage that provider.
+  EMM386 requires a 386. Its rejection and cleanup paths must leave DOS
+  usable on both 8086 and 286. Run `make test-pre386-dosbox` for both CPUs
+  and `make test-286-acceptance` for real-BIOS coverage. On a 386 or later,
+  EMM386 may decline private UMB integration with an unfamiliar XMS provider
+  but must preserve that provider.
 - Relocation must preserve public far pointers and shared DOSGROUP offsets.
   Retain callable low entries, return frames, interrupt state, and DMA-safe
   buffers until every consumer can safely use its final owner. A copied or

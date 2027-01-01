@@ -18,10 +18,16 @@ are in [DOS5_GAPS.md](DOS5_GAPS.md).
 | Epic | Boundary |
 | --- | --- |
 | DriveSpace | Retail-compatible compressed volumes, boot support, management tools, and system-wide integration. |
-| QBASIC/EDIT | BASIC interpreter/runtime, IDE and editor, examples, Help, and Hercules display support. |
+| EDIT | Qualify the [DWED replacement](dwed/docs/EDIT-PLAN.md) and ship it with Help and license notices. |
+| QBASIC | BASIC interpreter/runtime, IDE, examples, Help, and Hercules display support. |
 | AccessDOS | Accessibility tools, Dvorak layouts, and documentation. |
 | Microsoft Network Client | Client applications, protocols, and configuration; kernel redirector compatibility stays in core scope. |
-| Additional DOS 6 locales | KEYBRD2.SYS, EGA2.CPI, EGA3.CPI, ISO.CPI, and associated data. Localized messages are outside the retail English baseline. The optional [Russian / CP866 increment](RUSSIAN.md) is qualified; its RU-only KEYBRD2.SYS does not complete the retail supplemental packs. The [Baltic / CP775 plan](BALTIC.md) covers Estonian, Latvian and Lithuanian as the next scoped locale increment. |
+| Additional DOS 6 locales | Remaining KEYBRD2.SYS layouts, EGA2.CPI, EGA3.CPI, ISO.CPI, and associated data. Localized messages are outside the retail English baseline. |
+
+The optional [Russian / CP866](RUSSIAN.md) and [Baltic / CP775](BALTIC.md)
+packs are qualified. The [shared KEYBRD2.SYS source](src/DEV/KEYBOARD/KDFBALT.ASM)
+includes Russian, Estonian, Latvian and Lithuanian layouts. These cover only
+part of the retail supplemental keyboard set.
 
 DriveSpace must read and write genuine DOS 6.22 CVFs and provide mounting,
 host-drive mapping, compression, recovery, and boot media. DIR compressed ratios
@@ -43,7 +49,7 @@ that scope.
 
 Supplemental Disk exceptions are KBDBUF.SYS, CV.COM, and PRINTFIX.COM: their
 legacy hardware/debugger workarounds are non-goals. DRVBOOT.BAT belongs with
-DriveSpace; MSHERC.COM and BASIC samples belong with QBASIC/EDIT. Retail setup
+DriveSpace; MSHERC.COM and BASIC samples belong with QBASIC. Retail setup
 batches and disk-identification helpers are replaced by the native distribution
 process.
 

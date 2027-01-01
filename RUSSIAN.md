@@ -14,11 +14,11 @@ contract. Windows CP1251, UTF-8 conversion, translated applications, printer and
 LCD fonts, other Cyrillic locales, and full retail supplemental packs are outside
 this increment.
 
-Package the screen font as `EGA866.CPI` and the Russian layout as an initial
-`KEYBRD2.SYS` containing RU only. This avoids changing the existing EGA.CPI and
-KEYBOARD.SYS payloads and their historical regression contracts. Extend
-COUNTRY.SYS with the required Russian records while preserving existing record
-contents. Do not advertise the RU-only file as the complete retail KEYBRD2 pack.
+Package the screen font as `EGA866.CPI` and preserve the RU layout in
+`KEYBRD2.SYS`, now shared with the [Baltic pack](BALTIC.md). Keep EGA.CPI,
+KEYBOARD.SYS and their regression contracts unchanged. Preserve existing
+COUNTRY.SYS records when adding locales. The shared keyboard file covers
+only part of the retail KEYBRD2 pack.
 
 ## Implementation sequence
 

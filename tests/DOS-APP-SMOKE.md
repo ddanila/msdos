@@ -190,4 +190,5 @@ persisted file contents, not identical application screens or archive timestamps
 Identical startup text does not equate the managers' automatic EMS sizing;
 resource stability is checked within each system. These jobs do not qualify
 other application features, physical media timing, or removable-media changes.
-The next stabilization step is the promotion review in [MEMORY.md](../MEMORY.md).
+See the [promotion review](memory_promotion_review.json) for the original
+decision and [MEMORY.md](../MEMORY.md) for requalification after changes.

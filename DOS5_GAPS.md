@@ -11,7 +11,9 @@ manifest proves every retail behavior or hardware combination.
 
 ## Known differences
 
-- EDIT and QBASIC are absent and form a separate epic. EDLIN is available.
+- The distribution ships EDLIN. The [DWED editor](dwed/docs/EDIT-PLAN.md)
+  is staged separately pending qualification as EDIT. QBASIC remains an
+  independent project.
 - DOSSHELL and Task Swapper are permanent non-goals. EGA.SYS is supported
   independently of them.
 - MIRROR's deletion tracker has a larger resident footprint than retail.

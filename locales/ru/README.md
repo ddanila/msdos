@@ -116,8 +116,10 @@ installed-path recipe, including KEYB and startup ordering, use
 the default boot and messages remain English. The scope and acceptance
 gates are recorded in [RUSSIAN.md](../../RUSSIAN.md).
 
-The optional RU-only `src/DEV/KEYBOARD/KEYBRD2.SYS` is built from
-[KDFRU.ASM](../../src/DEV/KEYBOARD/KDFRU.ASM) using the existing KEYB macros.
+The [KEYBRD2.SYS build rule](../../mk/dev.mk) assembles
+[KDFBALT.ASM](../../src/DEV/KEYBOARD/KDFBALT.ASM), which includes the
+[Russian translation table](../../src/DEV/KEYBOARD/KDFRUTAB.INC) alongside
+the Baltic layouts.
 `make test-ru-keyboard-records` checks its directory, allocation boundaries and
 all translation states against the independent reference, with corruption
 controls. Existing KEYBOARD.SYS is unchanged.

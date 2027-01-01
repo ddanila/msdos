@@ -4,9 +4,12 @@
    throughout the system. An explicit extended format may follow.
 2. Complete the DWED-based EDIT replacement following
    [its implementation gates](dwed/docs/EDIT-PLAN.md). The source-build
-   instructions are in [BUILD.md](dwed/docs/BUILD.md). Remaining work includes
-   [alternative-store qualification](dwed/docs/ALTERNATIVE-STORES.md), full-command memory
-   limits, remaining runtime qualification, and distribution promotion as EDIT.
+   instructions are in [BUILD.md](dwed/docs/BUILD.md). Complete
+   [alternative-store qualification](dwed/docs/ALTERNATIVE-STORES.md),
+   including failed edits and undo/redo, and test full commands under memory
+   pressure. Run the [overlay checks](tests/COVERAGE.md) and
+   `make test-dwed-package` before promoting the staged package to EDIT
+   in the distribution.
 3. Treat QBASIC, AccessDOS, the Microsoft Network Client, and remaining
    DOS 6 locale packs as independent epics.
 

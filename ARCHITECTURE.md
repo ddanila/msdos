@@ -41,8 +41,11 @@ Builds must remain parallel-safe. Validate a release with:
 5. the applicable QEMU and 86Box matrices for kernel, utilities, drivers,
    filesystems, and memory managers.
 
-Automatic GitHub Actions are intentionally paused during active development.
-Local results are the release authority until they are re-enabled.
+The [CI workflow](.github/workflows/ci.yml) runs `make test-fast` on pushes
+to `master` and on pull requests, skipping Markdown-only changes. Start the
+workflow manually to include `FAIL_ON_SKIP=1 make test`. For release review,
+check the full list above, including the separate
+[emulator gates](EMULATION.md).
 
 Coverage is contract-based rather than line-based. Its enforced inventories
 and commands are documented in [tests/COVERAGE.md](tests/COVERAGE.md).

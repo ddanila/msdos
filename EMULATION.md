@@ -1,6 +1,6 @@
 # Emulator tests
 
-Local results are authoritative while automatic CI is paused. Choose the
+The [fast CI checks](.github/workflows/ci.yml) cover a subset of the suite. Choose the
 backend needed by the hardware contract; a command smoke test cannot qualify
 BIOS, A20, or protected-mode behavior.
 
