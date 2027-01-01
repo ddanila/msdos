@@ -148,9 +148,9 @@ def run_case(work,base,profile,args,core,locale=None,installed=None):
                         else:tap('shift',shifted[char])
             def line(value):text(value);tap('ret');time.sleep(.25)
             def checkpoint(name):
-                if args.emulator:screen_wait(['A>'],prompt=True)
+                if args.emulator:screen_wait(['A:\\>'],prompt=True)
                 line('echo '+name+' >aux');wait(name.encode())
-                if args.emulator:screen_wait(['A>'],prompt=True)
+                if args.emulator:screen_wait(['A:\\>'],prompt=True)
             def screen_wait(expected,prompt=False):
                 deadline=time.monotonic()+30
                 while True:
