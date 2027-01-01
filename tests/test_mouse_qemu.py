@@ -214,6 +214,19 @@ def check_hardware(machine, kind, irq):
         machine.mouse(0)
 
 
+    # Off and on. A serial mouse must not say again what it is.
+    machine.mouse(0)
+    machine.mouse(0x1F)
+    machine.send(x=40)
+    time.sleep(0.3)
+    assert machine.status() == (0, 320, 96), 'off'
+    assert machine.mouse(0x20)[0] == 0x20
+    time.sleep(0.3)
+    assert machine.status() == (0, 320, 96), 'on'
+    machine.send(x=40)
+    machine.wait(machine.status, (0, 360, 96))
+
+
 def check_functions(machine):
     """What does not depend on the kind of mouse."""
     # Limits
@@ -230,6 +243,17 @@ def check_functions(machine):
     machine.mouse(0x0F, cx=16, dx=32)           # half the speed
     machine.send(x=32, y=32)
     machine.wait(machine.status, (0, 112, 48))
+
+    machine.mouse(0)                            # as wide as numbers allow
+    for number in 7, 8:
+        machine.mouse(number, cx=0x8000, dx=0x7FFF)
+    for x, y, place in (0x7FF8, 0x7FF8, (0x7FF8, 0x7FF8)), (0x8001, 0x8001, (0x8000, 0x8000)):
+        machine.mouse(4, cx=x, dx=y)
+        machine.mouse(0x0B)
+        step = 64 if x < 0x8000 else -64
+        machine.send(x=step, y=step)
+        machine.wait(lambda: signed(machine.mouse(0x0B)[2]), step)
+        assert machine.status() == (0, *place)
 
     # The cursor: a cell with other colours, and the cell itself when it leaves
     machine.call(0x10, 3)
@@ -322,18 +346,23 @@ def check_functions(machine):
     machine.call(0x10, 3)
     assert machine.status() == (0, 320, 96)
 
-    # Sensitivity, language, and off and on
+    # The limits follow the screen, unless a program has set others.
+    machine.call(0x10, 0x12)
+    machine.mouse(4, cx=639, dx=479)
+    assert machine.status() == (0, 639, 479)
+    machine.call(0x10, 3)
+    assert machine.status() == (0, 632, 192)
+    machine.mouse(7, cx=80, dx=160)
+    machine.mouse(8, cx=40, dx=80)
+    machine.call(0x10, 0x12)
+    machine.mouse(4, cx=639, dx=479)
+    assert machine.status() == (0, 160, 80)
+    machine.call(0x10, 3)
+
+    # Sensitivity, language, and the reset by software
     machine.mouse(0x1A, 30, 40, 50)
     assert machine.mouse(0x1B)[1:4] == (30, 40, 50)
     assert machine.mouse(0x23)[1] == 0
-    machine.mouse(0)
-    machine.mouse(0x1F)
-    machine.send(x=40)
-    time.sleep(0.3)
-    assert machine.status() == (0, 320, 96), 'off'
-    assert machine.mouse(0x20)[0] == 0x20
-    machine.send(x=40)
-    machine.wait(machine.status, (0, 360, 96))
     assert machine.mouse(0x21)[:2] == (0xFFFF, 3) and machine.status() == (0, 320, 96)
     registers = (0x0055, 1, 2, 3, 4, 5, 6)
     assert machine.mouse(*registers[:6], es=6) == registers, 'an unknown function changes nothing'
@@ -360,6 +389,7 @@ def session(work, name, options, arguments, found, kind, irq, functions):
         machine.quit()
         text = machine.probe()
         assert 'already installed' in text and 'SECOND-REFUSED' in text, text
+        machine.mouse(0x0B)
         machine.send(x=8)                       # and it still works
         machine.wait(lambda: machine.mouse(0x0B)[2], 8)
         machine.quit()
@@ -407,6 +437,35 @@ def reboot(work, name, command, arguments):
         machine.send(x=40)
         machine.wait(machine.status, (0, 360, 96))
     return name + ': works again after INT 19h'
+
+
+# A resident program that says it is a mouse driver.
+OTHER = """org 100h
+mov dx, driver
+mov ax, 2533h
+int 21h
+mov dx, 20h
+mov ax, 3100h
+int 21h
+driver: or ax, ax
+jnz .done
+dec ax
+.done: iret
+"""
+
+
+def other_driver(work):
+    (work / 'other.asm').write_text(OTHER)
+    subprocess.run(['nasm', '-f', 'bin', '-o', work / 'other.com', work / 'other.asm'], check=True)
+    lines = ['OTHER', 'PROBE', 'MOUSE', 'IF ERRORLEVEL 1 ECHO REFUSED', 'PROBE']
+    with Machine(work / 'other', lines, files={'OTHER.COM': (work / 'other.com').read_bytes()}) as machine:
+        machine.probe()
+        before = vectors(machine, 0x10, 0x19, 0x33)
+        machine.quit()
+        text = machine.probe()
+        assert 'Another mouse driver' in text and 'REFUSED' in text, text
+        assert vectors(machine, 0x10, 0x19, 0x33) == before
+    return 'another mouse driver is left alone'
 
 
 def noisy_mouse(work):
@@ -476,6 +535,7 @@ def main():
                 pool.submit(reboot, work, 'PS2 reboot', 'LH MOUSE', ()),
                 pool.submit(reboot, work, 'COM2 reboot', 'MOUSE /C2', com2),
                 pool.submit(noisy_mouse, work),
+                pool.submit(other_driver, work),
                 pool.submit(no_mouse, work)]
         failures = [job.exception() for job in jobs if job.exception()]
         for job in jobs:

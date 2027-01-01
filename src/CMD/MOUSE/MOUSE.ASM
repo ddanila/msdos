@@ -436,8 +436,31 @@ get_maximum:
 ; ---------------------------------------------------------------------------
 ; The screen. In graphics modes the position is right, but no cursor is drawn.
 
-; Learn about the video mode. Changes AX, BX, DX and ES.
+; Learn about the video mode. Limits that were those of the whole screen become
+; those of the new one. Changes AX, BX, DX and ES.
 geometry:
+        push    screen_x
+        push    screen_y
+        call    measure
+        pop     bx
+        pop     dx
+        cmp     min_x,0
+        jne     own_limits
+        cmp     min_y,0
+        jne     own_limits
+        cmp     dx,max_x
+        jne     own_limits
+        cmp     bx,max_y
+        jne     own_limits
+        mov     ax,screen_x
+        mov     max_x,ax
+        mov     ax,screen_y
+        mov     max_y,ax
+        call    clamp
+own_limits:
+        ret
+
+measure:
         mov     ax,40h
         mov     es,ax
         mov     al,es:[49h]
@@ -742,14 +765,18 @@ event:  push    bp
         cwd
         idiv    ratio_x
         mov     rest_x,dx
-        add     pos_x,ax
+        add     ax,pos_x
+        call    saturate
+        mov     pos_x,ax
         pop     ax
         call    eight
         add     ax,rest_y
         cwd
         idiv    ratio_y
         mov     rest_y,dx
-        add     pos_y,ax
+        add     ax,pos_y
+        call    saturate
+        mov     pos_y,ax
         call    moved
 no_motion:
         call    rounded
@@ -794,10 +821,21 @@ next_button:
         mov     di,mickeys_y
         push    ds
         call    handler
+        cli                             ; it may have allowed interrupts
+        cld
         pop     ds
         mov     in_handler,0
 event_done:
         pop     bp
+        ret
+
+; After an addition: the nearest number if the sum does not fit.
+saturate:
+        jno     sum_fits
+        mov     ax,7FFFh
+        js      sum_fits                ; too large looks negative
+        inc     ax
+sum_fits:
         ret
 
 eight:  shl     ax,1
@@ -1017,7 +1055,8 @@ serial_off:
         mov     al,0
         out     dx,al
         add     dx,3
-        out     dx,al
+        mov     al,3                    ; without power it would forget, and say
+        out     dx,al                   ; again what it is
         call    irq_bit
         and     old_pic,ah
         in      al,21h
@@ -1130,7 +1169,19 @@ arguments_done:
         mov     dx,offset already_text
         or      bx,bx
         jnz     fail
-
+        mov     ax,3533h                ; function 00h of another driver
+        int     21h
+        mov     ax,es
+        or      ax,bx
+        jz      no_other
+        xor     ax,ax
+        int     33h
+        push    cs
+        pop     ds
+        mov     dx,offset other_text
+        inc     ax
+        jz      fail
+no_other:
         cmp     use_port,3
         je      try_ps2
         cmp     use_port,0
@@ -1491,6 +1542,7 @@ serial_text     db 'Mouse driver installed for a serial mouse',13,10,'$'
 off_text        db 'Mouse driver removed',13,10,'$'
 none_text       db 'No mouse found',13,10,'$'
 already_text    db 'Mouse driver already installed',13,10,'$'
+other_text      db 'Another mouse driver is already installed',13,10,'$'
 absent_text     db 'Mouse driver not installed',13,10,'$'
 not_last_text   db 'Another program uses the mouse driver; it stays installed',13,10,'$'
 bad_text        db 'Invalid parameter. MOUSE /? shows the syntax.',13,10,'$'
