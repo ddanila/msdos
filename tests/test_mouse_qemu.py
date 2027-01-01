@@ -454,6 +454,51 @@ dec ax
 """
 
 
+# The BIOS starts the PS/2 mouse but reports an error.
+BAD_START = """org 100h
+mov ax, 3515h
+int 21h
+mov [old], bx
+mov [old + 2], es
+mov dx, service
+mov ax, 2515h
+int 21h
+mov dx, 20h
+mov ax, 3100h
+int 21h
+service: cmp ax, 0C200h
+jne .pass
+cmp bh, 1
+jne .pass
+pushf
+call far [cs:old]
+mov ah, 4
+stc
+retf 2
+.pass: jmp far [cs:old]
+old: dd 0
+"""
+
+
+def bad_start(work):
+    (work / 'bad.asm').write_text(BAD_START)
+    subprocess.run(['nasm', '-f', 'bin', '-o', work / 'bad.com', work / 'bad.asm'], check=True)
+    lines = ['BAD', 'PROBE', 'MOUSE /Z', 'PROBE']
+    with Machine(work / 'bad', lines, files={'BAD.COM': (work / 'bad.com').read_bytes()}) as machine:
+        machine.probe()
+        machine.quit()
+        text = machine.probe()
+        assert 'No mouse found' in text, text
+        segment, = struct.unpack('<H', machine.memory(0x40, 0x0E, 2))
+        handler = machine.memory(segment, 0x22, 4)   # in the extended data of the BIOS
+        assert handler == bytes(4), 'the BIOS still calls %s' % handler.hex()
+        machine.send(x=8, press=LEFT)
+        machine.send(release=LEFT)
+        machine.quit()
+        machine.until(b'THE-END')
+    return 'a PS/2 mouse that does not start is let go'
+
+
 def other_driver(work):
     (work / 'other.asm').write_text(OTHER)
     subprocess.run(['nasm', '-f', 'bin', '-o', work / 'other.com', work / 'other.asm'], check=True)
@@ -536,6 +581,7 @@ def main():
                 pool.submit(reboot, work, 'COM2 reboot', 'MOUSE /C2', com2),
                 pool.submit(noisy_mouse, work),
                 pool.submit(other_driver, work),
+                pool.submit(bad_start, work),
                 pool.submit(no_mouse, work)]
         failures = [job.exception() for job in jobs if job.exception()]
         for job in jobs:

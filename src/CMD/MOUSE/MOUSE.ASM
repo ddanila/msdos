@@ -1200,10 +1200,13 @@ try_ps2:
         push    cs
         pop     ds
         jc      no_ps2
-        mov     button_count,3
         call    hardware_on
+        jc      not_started
+        mov     button_count,3
         mov     dx,offset ps2_text
-        jnc     found
+        jmp     found
+not_started:
+        call    hardware_off            ; the BIOS may know our handler already
 no_ps2: cmp     use_port,0
         jne     no_mouse
 try_serial:
