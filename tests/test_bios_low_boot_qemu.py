@@ -392,6 +392,9 @@ def main():
                                 "-boot", "a", "-no-reboot", *debug_options, "-device",
                                 "isa-debug-exit,iobase=0xf4,iosize=0x04", "-drive",
                                 f"if=floppy,index=0,format=raw,file={image},cache=writethrough"]
+                if args.umb_span > 12:
+                    # The default firmware of QEMU 8.2 leaves no 32 KB of upper memory in one piece.
+                    command += ["-bios", "bios.bin"]
                 if args.warm_reset:
                     command.remove("-no-reboot")
                     run_warm_reset(command, log, stream, scratch / f"{name}.qmp")
