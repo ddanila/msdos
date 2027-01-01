@@ -774,11 +774,7 @@ minimal-floppy: boot bios dos cmd_command
 	mcopy -i $(FLOPPY) $(MSDOS_SYS) ::MSDOS.SYS
 	mcopy -i $(FLOPPY) $(COMMAND_COM) ::COMMAND.COM
 	mcopy -i $(FLOPPY) $(SYSMENU_OVL) ::SYSMENU.OVL
-	echo 'drive a: file="$(FLOPPY)"' > $(OUT)/.mtoolsrc
-	MTOOLSRC=$(OUT)/.mtoolsrc mattrib +h +s +r a:/IO.SYS
-	MTOOLSRC=$(OUT)/.mtoolsrc mattrib +h +s +r a:/MSDOS.SYS
-	MTOOLSRC=$(OUT)/.mtoolsrc mattrib +h +s +r a:/SYSMENU.OVL
-	rm -f $(OUT)/.mtoolsrc
+	mattrib -i $(FLOPPY) +h +s +r ::IO.SYS ::MSDOS.SYS ::SYSMENU.OVL
 	@echo "Minimal floppy built: $(FLOPPY)"
 
 test-sys: deploy
@@ -1599,7 +1595,7 @@ test-lfn-qemu: lfn
 	bash tests/test_lfn_edge_qemu.sh
 
 # A standard 1.44 MB disk: the minimal system, the memory managers, MEM and LFN.EXE.
-lfn-floppy: build-all lfn
+lfn-floppy: deploy lfn
 	@set -e; mkdir -p "$(OUT)"; image=$$(mktemp "$(OUT)/lfn.XXXXXX"); \
 	trap 'rm -f "$$image"' EXIT; \
 	$(MAKE) minimal-floppy FLOPPY="$$image"; \
