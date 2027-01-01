@@ -6,6 +6,8 @@ import json
 import re
 from pathlib import Path
 
+from suite import suite
+
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "tests/utility_parser_coverage.json"
 VALID_LEVELS = {"uncovered", "observed", "contract"}
@@ -113,7 +115,7 @@ def main():
     if manifest.get("schema") != 1:
         raise AssertionError("unsupported utility parser coverage schema")
 
-    ci_corpus = (ROOT / "Makefile").read_text() + (ROOT / ".github/workflows/ci.yml").read_text()
+    scripts = suite()
     assembly_sources = {
         path.relative_to(ROOT).as_posix()
         for path in (ROOT / "src/CMD").rglob("*.ASM")
@@ -216,8 +218,8 @@ def main():
                     raise AssertionError(f"{utility} {switch}: missing evidence file {relative}")
             if level == "contract":
                 runnable = [path for path in evidence if path.endswith((".sh", ".py"))]
-                if not runnable or not any(path in ci_corpus for path in runnable):
-                    raise AssertionError(f"{utility} {switch}: evidence is not wired into CI")
+                if not runnable or not any(path in scripts for path in runnable):
+                    raise AssertionError(f"{utility} {switch}: evidence is not in `make test`")
             else:
                 incomplete.append(f"{utility}:{switch}")
 

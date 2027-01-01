@@ -6,6 +6,8 @@ import json
 import re
 from pathlib import Path
 
+from suite import suite
+
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "tests/int21_coverage.json"
@@ -51,7 +53,7 @@ def main():
 
     functions = manifest["functions"]
     excluded = manifest["excluded"]
-    workflow_text = (ROOT / ".github/workflows/ci.yml").read_text()
+    scripts = suite()
     known = {f"{value:02X}" for value, _ in entries}
     declared = set(functions) | set(excluded)
     unknown = declared - known
@@ -72,9 +74,9 @@ def main():
                 raise AssertionError(f"INT 21h/{call}: evidence does not exist: {relative}")
         if item["level"] == "contract":
             runnable = [relative for relative in evidence if relative.endswith(".sh")]
-            if not runnable or not any(path in workflow_text for path in runnable):
+            if not runnable or not any(path in scripts for path in runnable):
                 raise AssertionError(
-                    f"INT 21h/{call}: contract evidence is not wired into CI"
+                    f"INT 21h/{call}: contract evidence is not in `make test`"
                 )
 
     for call, reason in excluded.items():

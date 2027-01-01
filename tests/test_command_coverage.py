@@ -6,6 +6,8 @@ import json
 import re
 from pathlib import Path
 
+from suite import suite
+
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "tests/command_coverage.json"
@@ -108,9 +110,7 @@ def main():
             f"stale={sorted(set(startup) - expected_startup)}"
         )
 
-    ci_corpus = (ROOT / "Makefile").read_text() + "\n" + (
-        ROOT / ".github/workflows/ci.yml"
-    ).read_text()
+    scripts = suite()
     counts = {level: 0 for level in LEVELS}
     for command, item in {**commands, **{f"/{key}": value for key, value in startup.items()}}.items():
         level = item.get("level")
@@ -126,9 +126,9 @@ def main():
                 raise AssertionError(f"{command}: missing evidence file {relative}")
         runnable = [path for path in evidence if path.endswith(".sh")]
         if level == "contract" and (
-            not runnable or not any(path in ci_corpus for path in runnable)
+            not runnable or not any(path in scripts for path in runnable)
         ):
-            raise AssertionError(f"{command}: contract evidence is not wired into CI")
+            raise AssertionError(f"{command}: contract evidence is not in `make test`")
         counts[level] += 1
 
     print(f"COMMAND.COM traceability entries: {len(expected) + len(expected_startup)}")

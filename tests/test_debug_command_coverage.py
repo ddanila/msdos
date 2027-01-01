@@ -6,6 +6,8 @@ import json
 import re
 from pathlib import Path
 
+from suite import suite
+
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "tests/debug_command_coverage.json"
 
@@ -36,7 +38,7 @@ def main():
         "commands": debug_commands((ROOT / "src/CMD/DEBUG/DEBUG.ASM").read_text(encoding="latin-1")),
         "ems_subcommands": ems_subcommands((ROOT / "src/CMD/DEBUG/DEBEMS.ASM").read_text(encoding="latin-1")),
     }
-    ci_corpus = (ROOT / "Makefile").read_text() + (ROOT / ".github/workflows/ci.yml").read_text()
+    scripts = suite()
     incomplete = []
     for section, source_entries in derived.items():
         declared = set(manifest[section])
@@ -53,8 +55,8 @@ def main():
             for relative in item["evidence"]:
                 if not (ROOT / relative).is_file():
                     raise AssertionError(f"DEBUG {section} {name}: missing evidence {relative}")
-            if not any(relative.endswith(".sh") and relative in ci_corpus for relative in item["evidence"]):
-                raise AssertionError(f"DEBUG {section} {name}: evidence is not wired into CI")
+            if not any(relative.endswith(".sh") and relative in scripts for relative in item["evidence"]):
+                raise AssertionError(f"DEBUG {section} {name}: evidence is not in `make test`")
 
     print(f"DEBUG interactive commands: {len(derived['commands'])}")
     print(f"  EMS subcommands: {len(derived['ems_subcommands'])}")

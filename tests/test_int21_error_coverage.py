@@ -6,6 +6,8 @@ import json
 import re
 from pathlib import Path
 
+from suite import suite
+
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "tests/int21_error_coverage.json"
@@ -98,9 +100,7 @@ def main():
         raise AssertionError("unsupported INT 21h error coverage schema")
     source = ROOT / manifest["error_table_source"]
     expected = allowed_errors(source.read_text(encoding="latin-1"))
-    workflow = (ROOT / ".github/workflows/ci.yml").read_text()
-    makefile = (ROOT / "Makefile").read_text()
-    ci_corpus = workflow + "\n" + makefile
+    scripts = suite()
 
     contract_items = manifest["contracts"]
     excluded_items = manifest["excluded"]
@@ -127,8 +127,8 @@ def main():
             if not (ROOT / relative).is_file():
                 raise AssertionError(f"{item_pair(item)}: missing evidence file {relative}")
         runnable = [path for path in evidence if path.endswith(".sh")]
-        if not runnable or not any(path in ci_corpus for path in runnable):
-            raise AssertionError(f"{item_pair(item)}: evidence is not wired into CI")
+        if not runnable or not any(path in scripts for path in runnable):
+            raise AssertionError(f"{item_pair(item)}: evidence is not in `make test`")
     for item in excluded_items:
         if not item.get("reason", "").strip():
             raise AssertionError(f"{item_pair(item)}: missing exclusion reason")
