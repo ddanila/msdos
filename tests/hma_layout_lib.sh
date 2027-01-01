@@ -14,8 +14,9 @@ map_symbol() {
 # command_critical_hma_probe.asm and hma_tail_probe.asm.
 set_hma_layout() {
     local root=$1 command=$2 dir map= dos="$1/src/DOS/MSDOS.MAP"
+    local core=${MEMORY_CORE_DIR:-$root/out/memory-production/files}
     # The baseline and the production COMMAND have different layouts.
-    for dir in "$root/src/CMD/COMMAND" "$root/out/memory-production/command"; do
+    for dir in "$root/src/CMD/COMMAND" "$core/../command"; do
         if cmp -s "$dir/COMMAND.COM" "$command"; then
             map="$dir/COMMAND.MAP"
             break
