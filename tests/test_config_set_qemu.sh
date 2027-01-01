@@ -20,7 +20,10 @@ cp "$BASE" "$IMAGE"
 {
     printf 'SET FOO=FIRST\r\n'
     printf 'SET FOO=SECOND\r\n'
-    printf 'SET SPACE=HELLO WORLD\r\n'
+    printf 'rem SET foo=Comment\r\n'
+    printf 'SET SPACE=Hello World\r\n'
+    printf '  set\tpath2=c:\\dos;"a b",a=b\r\n'
+    printf 'files=20\r\n'
     printf 'SET bar=LOW\r\n'
     printf 'SET DROP=\r\n'
     printf 'SET GONE=X\r\n'
@@ -49,12 +52,12 @@ timeout 30 qemu-system-i386 -display none \
 set -e
 
 grep -Fq 'FOO=[THIRD]' "$SERIAL"
-grep -Fq 'SPACE=[HELLO WORLD]' "$SERIAL"
+grep -Fq 'SPACE=[Hello World]' "$SERIAL"
 grep -Fq 'DROP=[]' "$SERIAL"
 # 6.22 keeps one value for each name, in the order of the last assignments.
 # It also adds PATH, COMSPEC and PROMPT.
 environment=$(tr -d '\r' < "$SERIAL" | grep -vE '\]$|^$|^PATH=|^COMSPEC=|^PROMPT=')
-expected=$'SPACE=HELLO WORLD\nFOO=THIRD\nBAR=UP\nFOOD=LONGER'
+expected=$'SPACE=Hello World\nPATH2=c:\\dos;"a b",a=b\nFOO=THIRD\nBAR=UP\nFOOD=LONGER'
 [[ "$environment" == "$expected" ]] || {
     printf 'wrong environment:\n%s\n' "$environment" >&2
     exit 1
