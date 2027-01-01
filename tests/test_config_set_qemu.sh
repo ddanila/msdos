@@ -21,7 +21,13 @@ cp "$BASE" "$IMAGE"
     printf 'SET FOO=FIRST\r\n'
     printf 'SET FOO=SECOND\r\n'
     printf 'SET SPACE=HELLO WORLD\r\n'
+    printf 'SET bar=LOW\r\n'
     printf 'SET DROP=\r\n'
+    printf 'SET GONE=X\r\n'
+    printf 'SET FOO=THIRD\r\n'
+    printf 'SET GONE=\r\n'
+    printf 'SET BAR=UP\r\n'
+    printf 'SET FOOD=LONGER\r\n'
 } | mcopy -o -i "$IMAGE" - ::CONFIG.SYS
 {
     printf '@ECHO OFF\r\n'
@@ -42,10 +48,15 @@ timeout 30 qemu-system-i386 -display none \
     2>/dev/null | tee "$SERIAL" >/dev/null
 set -e
 
-grep -Fq 'FOO=[SECOND]' "$SERIAL"
+grep -Fq 'FOO=[THIRD]' "$SERIAL"
 grep -Fq 'SPACE=[HELLO WORLD]' "$SERIAL"
 grep -Fq 'DROP=[]' "$SERIAL"
-[[ $(grep -c '^FOO=SECOND' "$SERIAL") -eq 1 ]]
-! grep -q '^FOO=FIRST' "$SERIAL"
-! grep -q '^DROP=' "$SERIAL"
+# 6.22 keeps one value for each name, in the order of the last assignments.
+# It also adds PATH, COMSPEC and PROMPT.
+environment=$(tr -d '\r' < "$SERIAL" | grep -vE '\]$|^$|^PATH=|^COMSPEC=|^PROMPT=')
+expected=$'SPACE=HELLO WORLD\nFOO=THIRD\nBAR=UP\nFOOD=LONGER'
+[[ "$environment" == "$expected" ]] || {
+    printf 'wrong environment:\n%s\n' "$environment" >&2
+    exit 1
+}
 echo '  PASS: CONFIG.SYS SET values reach AUTOEXEC and later assignments win'
