@@ -63,6 +63,7 @@ MKDIR      Creates a directory.
 MIRROR     Records disk information for recovery.
 MODE       Configures system devices.
 MORE       Displays output one screen at a time.
+MOUSE      Loads the mouse driver.
 MOVE       Moves files or renames files and directories.
 MSCDEX     Installs the CD-ROM redirector.
 MSD        Displays system diagnostic information.
@@ -355,6 +356,10 @@ Syntax: MODE device parameters
 @MORE
 Displays output one screen at a time.
 Syntax: MORE [drive:][path]filename or command | MORE
+@MOUSE
+Loads the driver for a PS/2 mouse or a serial Microsoft mouse, or removes it.
+Syntax: MOUSE [/Z | /C1 | /C2] or MOUSE OFF
+LH MOUSE loads it into upper memory.
 @MOVE
 Moves files, or renames files and directories.
 Syntax: MOVE [/Y | /-Y] source [source ...] target
