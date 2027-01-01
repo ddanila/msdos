@@ -113,7 +113,7 @@
     "MULTITRACK": {"level": "contract", "evidence": ["tests/test_config_multitrack_qemu.sh"], "note": "Parallel fixed-disk reads spanning a track prove ON coalesces one 10-sector BIOS request while OFF splits it into two requests"},
     "NUMLOCK": {"level": "contract", "evidence": ["tests/test_config_numlock_qemu.sh"], "note": "Parallel boots prove ON and OFF set the BIOS keyboard toggle state before the first command shell"},
     "REM": {"level": "contract", "evidence": ["tests/test_config_state_qemu.sh"], "note": "An apparent BREAK override after REM is ignored and the original state remains active"},
-    "SET": {"level": "contract", "evidence": ["tests/test_config_set_qemu.sh"], "note": "Values and spaces reach AUTOEXEC.BAT, repeated names replace prior assignments, and an empty value removes the variable"},
+    "SET": {"level": "contract", "evidence": ["tests/test_config_set_qemu.sh", "tests/test_first_environment_qemu.py"], "note": "Values and spaces reach AUTOEXEC.BAT, repeated names replace prior assignments, and an empty value removes the variable"},
     "SHELL": {"level": "contract", "evidence": ["tests/test_drivers_qemu.sh"], "note": "Configured COMMAND.COM starts, processes AUTOEXEC, and remains operational"},
     "STACKS": {"level": "contract", "evidence": ["tests/test_config_stacks_qemu.sh"], "note": "Parallel STACKS=0,0 and STACKS=9,256 boots prove the configured internal stack pool reserves the required DOS memory"},
     "SUBMENU": {"level": "contract", "evidence": ["tests/test_config_menu_qemu.sh", "tests/test_config_menu_input_qemu.sh"], "note": "Nested default selection is asserted and references to absent submenu blocks are removed before numbering and display"},

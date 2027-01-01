@@ -39,7 +39,7 @@ def screen_contains(screen,value,prompt=False,page=866):
                        for x in range(8)) for i,byte in enumerate(value.encode(f'cp{page}'))
                        for y,bits in enumerate(glyphs[byte])):
                 if not prompt or (col==0 and all(not any(pixels[x,row*16+y])
-                    for x in range(3*cell,width) for y in range(16)) and
+                    for x in range((len(value)+1)*cell,width) for y in range(16)) and
                     screen.crop((0,(row+1)*16,width,height)).getbbox() is None):return True
     return False
 
@@ -148,9 +148,9 @@ def run_case(work,base,profile,args,core,locale=None,installed=None):
                         else:tap('shift',shifted[char])
             def line(value):text(value);tap('ret');time.sleep(.25)
             def checkpoint(name):
-                if args.emulator:screen_wait(['A>'],prompt=True)
+                if args.emulator:screen_wait(['A:\\>'],prompt=True)
                 line('echo '+name+' >aux');wait(name.encode())
-                if args.emulator:screen_wait(['A>'],prompt=True)
+                if args.emulator:screen_wait(['A:\\>'],prompt=True)
             def screen_wait(expected,prompt=False):
                 deadline=time.monotonic()+30
                 while True:
