@@ -133,15 +133,38 @@ if [[ "$buffers_conventional" != 512 ]]; then
     exit 1
 fi
 
-if ! grep -Eq '^  Upper +49152 +48 +49104' "$LOG" \
-    || ! grep -Eq '^  HIMEM +[1-9][0-9]* +[1-9][0-9]* +0' "$LOG" \
+if ! grep -Eq '^  HIMEM +[1-9][0-9]* +[1-9][0-9]* +0' "$LOG" \
     || ! grep -Eq '^  EMM386 +[1-9][0-9]* +[1-9][0-9]* +0' "$LOG" \
     || ! grep -Eq '^  Free +[1-9][0-9]* +[1-9][0-9]* +[1-9][0-9]*' "$LOG" \
-    || ! grep -Eq '^ +1 +16352 +16352 +16384' "$LOG" \
-    || ! grep -Eq '^ +2 +32752 +32752 +32768' "$LOG" \
-    || ! grep -Eq '^  CC00:0000 +FREE +16352 +Free +1' "$LOG" \
-    || ! grep -Eq '^  CFFF:0000 +SYSTEM +65536 +System +1' "$LOG" \
-    || ! grep -Eq '^  E000:0000 +FREE +32752 +Free +2' "$LOG"
+    || ! python3 - "$LOG" <<'PY'
+# The included ranges make region 1 end at CFFFh and region 2 cover E000h-E7FFh.
+# Region 1 may start below CC00h: EMM386 also uses what the adapter ROMs leave
+# free, and their size depends on the emulator version.
+import re
+import sys
+
+log = open(sys.argv[1], encoding='latin-1').read().replace('\r', '')
+detail = log.split('MEM_DEBUG_BEGIN')[1].split('MEM_FREE_BEGIN')[0]
+free_list = log.split('MEM_FREE_BEGIN')[1].split('MEM_MODULE_BEGIN')[0]
+blocks = [(int(row[1], 16), row[2], int(row[3]), int(row[4])) for row in re.finditer(
+    r'^  ([0-9A-F]{4}):0000  (\S+) +(\d+) +\w+ +(\d+)$', detail, re.M)]
+regions = {int(row[1]): tuple(map(int, row.groups()[1:])) for row in re.finditer(
+    r'^ +(\d+) +(\d+) +(\d+) +(\d+)$', free_list, re.M)}
+upper = tuple(map(int, re.search(r'^  Upper +(\d+) +(\d+) +(\d+)', log, re.M).groups()))
+
+assert sorted(regions) == [1, 2], regions
+# A system block spans the hole between the regions.
+assert blocks[-2:] == [(0xCFFF, 'SYSTEM', 65536, 1), (0xE000, 'FREE', 32752, 2)], blocks
+assert regions[2] == (32752, 32752, 32768), regions
+first = blocks[:-1]
+assert first[0][0] <= 0xCC00, first
+for (address, _, size, _), following in zip(first, first[1:]):
+    assert address + size // 16 + 1 == following[0], (hex(address), first)
+free = [size for _, name, size, _ in first if name == 'FREE']
+assert regions[1] == (max(free), sum(free), (0xD000 - first[0][0]) * 16), (regions, first)
+total = regions[1][2] + regions[2][2]
+assert upper == (total, total - regions[1][1] - regions[2][1], regions[1][1] + regions[2][1]), upper
+PY
 then
     echo 'FAIL: MEM did not preserve exact split UMB region accounting' >&2
     strings -a "$LOG" | sed -n '1,260p' >&2
