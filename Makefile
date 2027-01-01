@@ -58,7 +58,7 @@ help:
 	    '  all            Build the system (default)' \
 	    '  deploy         Build out/floppy.img' \
 	    '  test-other     Run the tests that are in no other run (use -j4)' \
-	    '  lfn-floppy     Build out/floppy-lfn.img with LFN.EXE' \
+	    '  extras-floppy  Build out/floppy-extras.img: minimal plus memory managers, MEM, MOUSE, LFN' \
 	    '  run-boot       Deploy and boot the floppy in QEMU' \
 	    '  distribution   Build the installation disk set' \
 	    '  test           Run the integration suite' \
@@ -1566,7 +1566,7 @@ package-dwed:
 test-dwed-package:
 	python3 tests/test_dwed_package.py --build "$(DWED_BUILD)"
 
-.PHONY: test-lfn-qemu lfn-floppy test-lfn-vc-qemu
+.PHONY: test-lfn-qemu extras-floppy test-lfn-vc-qemu
 ifeq ($(FLOPPY_IMAGE),)
 test-lfn-qemu test-lfn-vc-qemu: deploy
 endif
@@ -1671,14 +1671,14 @@ test-lfn-qemu: lfn
 	bash tests/test_lfn_edge_qemu.sh
 
 # A standard 1.44 MB disk: the minimal system, the memory managers, MEM, MOUSE and LFN.EXE.
-lfn-floppy: deploy lfn
-	@set -e; mkdir -p "$(OUT)"; image=$$(mktemp "$(OUT)/lfn.XXXXXX"); \
+extras-floppy: deploy lfn
+	@set -e; mkdir -p "$(OUT)"; image=$$(mktemp "$(OUT)/extras.XXXXXX"); \
 	trap 'rm -f "$$image"' EXIT; \
 	$(MAKE) minimal-floppy FLOPPY="$$image"; \
 	mcopy -i "$$image" $(HIMEM_SYS) $(EMM386_EXE) $(MEM_EXE) $(MOUSE_COM) ::; \
 	mcopy -i "$$image" "$(LFN_DIR)/LFN.EXE" ::LFN.EXE; \
 	printf '@ECHO OFF\r\nLFN.EXE\r\n' | mcopy -i "$$image" - ::AUTOEXEC.BAT; \
-	mv "$$image" "$(OUT)/floppy-lfn.img"
+	mv "$$image" "$(OUT)/floppy-extras.img"
 
 test-lfn-vc-qemu: lfn
 	bash tests/test_lfn_vc_qemu.sh

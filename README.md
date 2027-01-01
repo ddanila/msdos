@@ -74,13 +74,15 @@ Pass a raw floppy image path to `./run-qemu.sh` to boot a different image.
 QEMU selects the display backend. To rebuild and boot in one step, use
 `make run-boot`.
 
-## Optional long filenames
+## Floppy with extras
 
-Build a separate floppy that loads the resident FAT12/16 extension at boot.
+A separate 1.44 MB floppy has the minimal system plus `HIMEM.SYS`,
+`EMM386.EXE`, `MEM.EXE`, `MOUSE.COM` and `LFN.EXE`. It loads `LFN.EXE`, the
+long filename extension for FAT12/16, at boot. Run `MOUSE` to use a mouse.
 
 ```sh
-make lfn-floppy
-./run-qemu.sh out/floppy-lfn.img
+make extras-floppy
+./run-qemu.sh out/floppy-extras.img
 ```
 
 Applications using INT 21h/71h, including Volkov Commander 4.99.10, can

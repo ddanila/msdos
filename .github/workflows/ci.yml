@@ -109,7 +109,7 @@ jobs:
       - name: Prepare published floppy images
         run: |
           make minimal-floppy FLOPPY="$PWD/out/floppy-minimal.img"
-          make lfn-floppy distribution
+          make extras-floppy distribution
 
       - name: Upload floppy image
         uses: actions/upload-artifact@v7
@@ -131,7 +131,7 @@ jobs:
           name: floppy-images
           path: |
             out/floppy-minimal.img
-            out/floppy-lfn.img
+            out/floppy-extras.img
             out/distribution/*.img
           retention-days: 14
 
