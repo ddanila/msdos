@@ -97,6 +97,7 @@ Use disposable images while evaluating writes. See the
 - [DOS 6.22 scope](DOS622_GAPS.md) defines the compatibility target and exclusions.
   [DOS 5 limits](DOS5_GAPS.md) records inherited differences.
 - [8086 XMS proposal](docs/proposals/8086-XMS.md) explores an optional extension.
+- [RAVI host control proposal](docs/proposals/RAVI.md) covers remote testing and console access.
 - [Reference library](REFERENCE.md) lists manuals and external test inputs.
 
 ### Building and maintaining the system

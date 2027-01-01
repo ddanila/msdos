@@ -29,3 +29,6 @@ Use the local release gates in [ARCHITECTURE.md](ARCHITECTURE.md).
 - [Independent XMS support for 8086-class machines](docs/proposals/8086-XMS.md)
   explores EMS boards and the ES-1842 memory controller. Implementation is
   unscheduled.
+- [Host control over RAVI](docs/proposals/RAVI.md) starts with a separate
+  DOSRAVI boot profile for file transfer and execution. Explore interactive
+  text consoles and independent reset as follow-up work.
