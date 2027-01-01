@@ -215,7 +215,7 @@ def main():
                 if not (ROOT / relative).is_file():
                     raise AssertionError(f"{utility} {switch}: missing evidence file {relative}")
             if level == "contract":
-                runnable = [path for path in evidence if path.endswith(".sh")]
+                runnable = [path for path in evidence if path.endswith((".sh", ".py"))]
                 if not runnable or not any(path in ci_corpus for path in runnable):
                     raise AssertionError(f"{utility} {switch}: evidence is not wired into CI")
             else:

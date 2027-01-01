@@ -17,10 +17,14 @@
 |               MEM /DEBUG                                              |
 |                       - Used to display a detailed DOS memory map.    |
 |                                                                       |
+|               /PAGE can be added to each of them.                     |
+|                       - Used to pause after each screen.              |
+|                                                                       |
 +----------------------------------------------------------------------*/
 
 /*���������������������������������������������������������������������������*/
 
+#include <stdarg.h>
 #include <ctype.h>                                                                                           /* ;an000; */
 #include <conio.h>                      /* need for kbhit prototype */                                       /* ;an000; */
 #include <stdio.h>                                                                                           /* ;an000; */
@@ -51,7 +55,7 @@
     unsigned char max_width;                                                    /* max width of replaceable field       */       /* ;an000; */
     unsigned char min_width;                                                    /* min width of replaceable field       */       /* ;an000; */
     unsigned char pad_char;                                                     /* pad character for replaceable field  */       /* ;an000; */
-  } sublist[4];                                                                                                                  /* ;an000; */
+  } sublist[5];                                                                                                                  /* ;an000; */
                                                                                                                                  /* ;an000; */
 /*----------------------------------------------------------------------+
 |       define structure used by parser                                 |
@@ -162,6 +166,7 @@ struct p_value_blk p_noval;                                                     
 #define MEM_MODE_MODULE   5
 #define MAX_UMB_REGIONS   16
 #define MAX_MEM_MODULES   64
+#define MAX_ARGUMENTS     65    /* the program and every other character */
                                                                                                                                  /* ;an000; */
 /*���������������������������������������������������������������������������*/                                                  /* ;an000; */
                                                                                                                                  /* ;an000; */
@@ -201,6 +206,13 @@ struct p_value_blk p_noval;                                                     
 
         int UmbRegionCount;
         int MemModuleCount;
+
+        int      UmbLinkChanged;        /* DisplayUmbView() has linked the UMBs */
+        unsigned SavedUmbLink;
+
+        int      PageLength = 0;        /* lines on a page; 0: do not pause */
+        int      LinesOnPage = 0;
+        int      LineStarted = FALSE;
                                                                                                                                  /* ;an000; */
 /*���������������������������������������������������������������������������*/                                                  /* ;an000; */
                                                                                                                                  /* ;an000; */
@@ -232,6 +244,13 @@ void     GetFromArgvZero(unsigned,unsigned far *);                              
                                                                                                                                  /* ;an000; */
 void     DisplayDeviceDriver(struct   DEVICEHEADER far *,int);                                                                   /* ;an000; */
                                                                                                                                  /* ;an000; */
+int      TakePageSwitch(char *);
+int      SplitArguments(char *,char *[]);
+int      GetPageLength(void);
+void     StartLine(void);
+void     Print(char *,...);
+void     DisplayMessage(void);
+
 void     parse_init(void);                                                                                                       /* ;an000; */
                                                                                                                                  /* ;an000; */
 void     Parse_Message(int,int,unsigned char);                                                                                    /* ;an000; */
@@ -276,17 +295,35 @@ char     *argv[];                                                               
 {                                                                                                                                /* ;an000; */
         int NewMode;
         char *ModuleName;
+        static char *Arguments[MAX_ARGUMENTS];
+
+        InRegs.h.ah = (unsigned char) 0x62;                                     /* an000; dms; get the PSP              */       /* ;an000; */
+        intdosx(&InRegs, &InRegs, &SegRegs);                                    /* an000; dms; invoke the INT 21        */       /* ;an000; */
+                                                                                                                                 /* ;an000; */
+        SET_FP(cmdline, InRegs.x.bx, 0x81);                                     /* an000; dms; PSP command line         */       /* ;an000; */
+                                                                                                                                 /* ;an000; */
+        i = 0;                                                                  /* an000; dms; init index               */       /* ;an000; */
+        while ( *cmdline != (char) '\x0d' ) cmd_line[i++] = *cmdline++;         /* an000; dms; while no CR              */       /* ;an000; */
+        cmd_line[i++] = (char) '\x0d';                                          /* an000; dms; CR terminate string      */       /* ;an000; */
+        cmd_line[i++] = (char) '\0';                                            /* an000; dms; null terminate string    */       /* ;an000; */
+                                                                                                                                 /* ;an000; */
+        if (TakePageSwitch(cmd_line)) {
+                PageLength = GetPageLength();
+                argc = SplitArguments(cmd_line,Arguments);
+                argv = Arguments;
+                }
 
         NewMode = -1;
         ModuleName = (char *)0;
         if (argc >= 2 && argv[1][0] == '/' && argv[1][1] == '?') {
                 printf("Displays amount of used and free memory.\r\n\r\n");
-                printf("MEM [/CLASSIFY | /DEBUG | /FREE | /MODULE name | /PROGRAM]\r\n\r\n");
+                printf("MEM [/CLASSIFY | /DEBUG | /FREE | /MODULE name | /PROGRAM] [/PAGE]\r\n\r\n");
                 printf("  /CLASSIFY  Classify programs by conventional and upper memory (/C)\r\n");
                 printf("  /PROGRAM   Display loaded programs and their memory use\r\n");
                 printf("  /DEBUG     Display programs, internal drivers, and other info\r\n");
                 printf("  /FREE      Display free conventional and upper memory (/F)\r\n");
                 printf("  /MODULE    Display memory used by one program or driver (/M)\r\n");
+                printf("  /PAGE      Pause after each screen of information (/P)\r\n");
                 exit(0);
                 }
         if (argc == 2 && (stricmp(argv[1],"/C") == 0 ||
@@ -323,16 +360,7 @@ char     *argv[];                                                               
                 }
                                                                                                                                  /* ;an000; */
                                                                                                                                  /* ;an000; */
-        InRegs.h.ah = (unsigned char) 0x62;                                     /* an000; dms; get the PSP              */       /* ;an000; */
-        intdosx(&InRegs, &InRegs, &SegRegs);                                    /* an000; dms; invoke the INT 21        */       /* ;an000; */
-                                                                                                                                 /* ;an000; */
-        SET_FP(cmdline, InRegs.x.bx, 0x81);                                     /* an000; dms; PSP command line         */       /* ;an000; */
-                                                                                                                                 /* ;an000; */
-        i = 0;                                                                  /* an000; dms; init index               */       /* ;an000; */
-        while ( *cmdline != (char) '\x0d' ) cmd_line[i++] = *cmdline++;         /* an000; dms; while no CR              */       /* ;an000; */
-        cmd_line[i++] = (char) '\x0d';                                          /* an000; dms; CR terminate string      */       /* ;an000; */
-        cmd_line[i++] = (char) '\0';                                            /* an000; dms; null terminate string    */       /* ;an000; */
-                                                                                                                                 /* ;an000; */
+
         DataLevel = 0;                                                                                                           /* ;an000; */
                                                                                                                                  /* ;an000; */
         parse_init();                                                           /* an000; dms; init for parser          */       /* ;an000; */
@@ -381,9 +409,125 @@ char     *argv[];                                                               
                                                                                                                                  /* ;an000; */
         DisplayExtendedSummary();       /* display extended memory summary */                                                    /* ;an000; */
                                                                                                                                  /* ;an000; */
-        return;                         /* end of MEM main routine */                                                            /* ;an000; */
+        exit(0);                        /* end of MEM main routine */                                                            /* ;an000; */
                                                                                                                                  /* ;an000; */
         }                                                                                                                        /* ;an000; */
+
+/*
+ * Blank the first /P or /PAGE in the command line.  The other switches are
+ * parsed as if it were not there.
+ */
+int TakePageSwitch(Line)
+char *Line;
+{
+        int Length;
+
+        while ((Line = strchr(Line,'/')) != (char *)0) {
+                Length = 0;
+                if (strnicmp(Line,"/PAGE",5) == 0)
+                        Length = 5;
+                else if (strnicmp(Line,"/P",2) == 0)
+                        Length = 2;
+                if (Length != 0 && strchr(" \t\r/",Line[Length]) != (char *)0) {
+                        memset(Line,BLANK,Length);
+                        return TRUE;
+                        }
+                Line++;
+                }
+        return FALSE;
+}
+
+int SplitArguments(Line,Arguments)
+char *Line;
+char *Arguments[];
+{
+        static char Copy[sizeof(cmd_line)];
+        int Count;
+
+        strcpy(Copy,Line);
+        Count = 1;
+        Arguments[Count] = strtok(Copy," \t\r");
+        while (Arguments[Count] != (char *)0 && Count < MAX_ARGUMENTS - 1)
+                Arguments[++Count] = strtok((char *)0," \t\r");
+        return Count;
+}
+
+/*
+ * The screen without its last line, which is for the prompt.  Nobody sees the
+ * prompt when the output goes to a file or to NUL, so do not pause then.
+ */
+int GetPageLength()
+{
+        unsigned char far *Rows;
+
+        InRegs.x.ax = 0x4400;
+        InRegs.x.bx = STDOUT;
+        intdos(&InRegs,&OutRegs);
+        if (OutRegs.x.cflag != 0 || (OutRegs.x.dx & 0x84) != 0x80)
+                return 0;
+        SET_FP(Rows,0x40,0x84);         /* last row, 0 before the EGA */
+        return *Rows != 0 ? *Rows : 24;
+}
+
+/*
+ * Called before each line of the report; pauses when the page is full.  The
+ * UMB link is as MEM found it during the pause, because Ctrl-C ends MEM here.
+ */
+void StartLine()
+{
+        union REGS SavedInRegs;
+        union REGS SavedOutRegs;
+
+        if (PageLength == 0)
+                return;
+        if (LinesOnPage++ < PageLength)
+                return;
+        SavedInRegs = InRegs;
+        SavedOutRegs = OutRegs;
+        printf("Press any key to continue . . .");
+        fflush(stdout);
+        if (UmbLinkChanged)
+                SetUmbLink(SavedUmbLink);
+        InRegs.h.ah = 0x08;
+        intdos(&InRegs,&OutRegs);
+        if (OutRegs.h.al == 0)          /* a function key has a second code */
+                intdos(&InRegs,&OutRegs);
+        if (UmbLinkChanged)
+                SetUmbLink(1);
+        printf("\r\n");
+        fflush(stdout);
+        LinesOnPage = 1;
+        InRegs = SavedInRegs;
+        OutRegs = SavedOutRegs;
+}
+
+/* printf() for the report */
+void Print(char *Format,...)
+{
+        static char Text[256];
+        va_list Values;
+        char *Line;
+        char *Next;
+
+        va_start(Values,Format);
+        vsprintf(Text,Format,Values);
+        va_end(Values);
+        for (Line = Text; *Line != NUL; Line = Next) {
+                if (!LineStarted)
+                        StartLine();
+                Next = strchr(Line,'\n');
+                LineStarted = Next == (char *)0;
+                Next = LineStarted ? strchr(Line,NUL) : Next + 1;
+                printf("%.*s",(int)(Next - Line),Line);
+                }
+}
+
+/* Each message of the report is one line. */
+void DisplayMessage()
+{
+        StartLine();
+        sysdispmsg(&InRegs,&OutRegs);
+}
 
 /*
  * The public 58xx interface deliberately exposes only the DOS-compatible
@@ -529,7 +673,6 @@ char *RequestedModule;
         struct ARENA far *Arena;
         struct ARENA far *ConfigArena;
         unsigned far *Head;
-        unsigned SavedLink;
         unsigned Psp;
         unsigned Segment;
         unsigned NextSegment;
@@ -566,7 +709,6 @@ char *RequestedModule;
         int Index;
         int Loops;
         int Found;
-        int LinkChanged;
 
         LoadUmbRegions();
         ConventionalFree = 0l;
@@ -607,11 +749,11 @@ char *RequestedModule;
         intdos(&InRegs,&OutRegs);
         Psp = OutRegs.x.bx;
 
-        SavedLink = 0;
-        LinkChanged = FALSE;
-        if (GetUmbLink(&SavedLink) && SavedLink == 0 && UmbRegionCount != 0) {
+        SavedUmbLink = 0;
+        UmbLinkChanged = FALSE;
+        if (GetUmbLink(&SavedUmbLink) && SavedUmbLink == 0 && UmbRegionCount != 0) {
                 if (SetUmbLink(1))
-                        LinkChanged = TRUE;
+                        UmbLinkChanged = TRUE;
                 }
 
         InRegs.h.ah = 0x52;
@@ -621,18 +763,18 @@ char *RequestedModule;
         Found = FALSE;
 
         if (Mode == MEM_MODE_DEBUG) {
-                printf("\r\nConventional Memory Detail:\r\n\r\n");
-                printf("  Address     Name          Size       Type       Region\r\n");
-                printf("  -------     --------      --------   --------   ------\r\n");
+                Print("\r\nConventional Memory Detail:\r\n\r\n");
+                Print("  Address     Name          Size       Type       Region\r\n");
+                Print("  -------     --------      --------   --------   ------\r\n");
                 }
         if (Mode == MEM_MODE_FREE) {
-                printf("\r\nFree Conventional Memory:\r\n");
-                printf("  Address       Size\r\n");
+                Print("\r\nFree Conventional Memory:\r\n");
+                Print("  Address       Size\r\n");
                 }
         if (Mode == MEM_MODE_MODULE) {
-                printf("\r\n%s is using the following memory:\r\n\r\n",RequestedModule);
-                printf("  Segment  Region       Total        Type\r\n");
-                printf("  -------  ------  ----------------  --------\r\n");
+                Print("\r\n%s is using the following memory:\r\n\r\n",RequestedModule);
+                Print("  Segment  Region       Total        Type\r\n");
+                Print("  -------  ------  ----------------  --------\r\n");
                 }
 
         for (Loops = 0; Loops < 512; Loops++) {
@@ -682,12 +824,12 @@ char *RequestedModule;
                                 strcpy(Type,"Program");
                         else
                                 strcpy(Type,"Data");
-                        printf("   %05X  ",Segment);
+                        Print("   %05X  ",Segment);
                         if (Region == 0)
-                                printf("        ");
+                                Print("        ");
                         else
-                                printf("%6d  ",Region);
-                        printf("%10lu      %s\r\n",ConventionalBytes + UpperBytes,Type);
+                                Print("%6d  ",Region);
+                        Print("%10lu      %s\r\n",ConventionalBytes + UpperBytes,Type);
                         }
                 if (Arena->Owner == 0 || Arena->Owner == Psp) {
                         ConventionalFree += ConventionalBytes;
@@ -714,12 +856,12 @@ char *RequestedModule;
                                 strcpy(Type,"System");
                         else
                                 strcpy(Type,"Program");
-                        printf("  %04X:0000  %-8s  %10lu   %-8s   ",
+                        Print("  %04X:0000  %-8s  %10lu   %-8s   ",
                                Segment,Name,Bytes,Type);
                         if (Region == 0)
-                                printf("-\r\n");
+                                Print("-\r\n");
                         else
-                                printf("%d\r\n",Region);
+                                Print("%d\r\n",Region);
                         }
                 if (Arena->Owner == 8 &&
                     (ConventionalBytes != 0l || UpperBytes != 0l)) {
@@ -762,23 +904,23 @@ char *RequestedModule;
                                         }
                                 if (Mode == MEM_MODE_DEBUG) {
                                         if (ConfigArena->Signature == 'D')
-                                                printf("               %-8s  %10lu   Installed Device=%s\r\n",
+                                                Print("               %-8s  %10lu   Installed Device=%s\r\n",
                                                        Name,((unsigned long)ConfigArena->Paragraphs) * 16l,
                                                        Name);
                                         else
-                                                printf("               %-8s  %10lu   Config %c\r\n",
+                                                Print("               %-8s  %10lu   Config %c\r\n",
                                                        Name,((unsigned long)ConfigArena->Paragraphs) * 16l,
                                                        ConfigArena->Signature);
                                         }
                                 if (Mode == MEM_MODE_MODULE &&
                                     stricmp(Name,RequestedModule) == 0) {
                                         Found = TRUE;
-                                        printf("   %05X  ",ConfigSegment);
+                                        Print("   %05X  ",ConfigSegment);
                                         if (Region == 0)
-                                                printf("        ");
+                                                Print("        ");
                                         else
-                                                printf("%6d  ",Region);
-                                        printf("%10lu      Driver\r\n",
+                                                Print("%6d  ",Region);
+                                        Print("%10lu      Driver\r\n",
                                                ((unsigned long)ConfigArena->Paragraphs) * 16l);
                                         }
                                 ConfigSegment = ConfigNext;
@@ -788,7 +930,7 @@ char *RequestedModule;
                 if (Mode == MEM_MODE_FREE &&
                     (Arena->Owner == 0 || Arena->Owner == Psp) &&
                     ConventionalBytes != 0l)
-                        printf("  %04X:0000  %10lu\r\n",Segment,ConventionalBytes);
+                        Print("  %04X:0000  %10lu\r\n",Segment,ConventionalBytes);
 
                 if (Arena->Signature == 'Z')
                         break;
@@ -798,32 +940,34 @@ char *RequestedModule;
                 Segment = NextSegment;
                 }
 
-        if (LinkChanged)
-                SetUmbLink(SavedLink);
+        if (UmbLinkChanged) {
+                SetUmbLink(SavedUmbLink);
+                UmbLinkChanged = FALSE;
+                }
 
         if (Mode == MEM_MODE_CLASSIFY) {
-                printf("\r\nModules using memory below 1 MB:\r\n\r\n");
-                printf("  Name          Total     Conventional       Upper\r\n");
-                printf("  --------  ----------    ------------  ----------\r\n");
+                Print("\r\nModules using memory below 1 MB:\r\n\r\n");
+                Print("  Name          Total     Conventional       Upper\r\n");
+                Print("  --------  ----------    ------------  ----------\r\n");
                 for (Index = 0; Index < MemModuleCount; Index++)
-                        printf("  %-8s  %10lu    %12lu  %10lu\r\n",
+                        Print("  %-8s  %10lu    %12lu  %10lu\r\n",
                                MemModules[Index].Name,
                                MemModules[Index].Conventional + MemModules[Index].Upper,
                                MemModules[Index].Conventional,
                                MemModules[Index].Upper);
-                printf("  %-8s  %10lu    %12lu  %10lu\r\n","Free",
+                Print("  %-8s  %10lu    %12lu  %10lu\r\n","Free",
                        ConventionalFree + UpperFree,ConventionalFree,UpperFree);
                 }
 
         if (Mode == MEM_MODE_FREE) {
                 if (UmbRegionCount == 0)
-                        printf("\r\nNo upper memory available\r\n");
+                        Print("\r\nNo upper memory available\r\n");
                 else {
-                        printf("\r\nFree Upper Memory:\r\n\r\n");
-                        printf("  Region   Largest free       Total free      Region size\r\n");
-                        printf("  ------   ------------       ----------      -----------\r\n");
+                        Print("\r\nFree Upper Memory:\r\n\r\n");
+                        Print("  Region   Largest free       Total free      Region size\r\n");
+                        Print("  ------   ------------       ----------      -----------\r\n");
                         for (Index = 0; Index < UmbRegionCount; Index++)
-                                printf("  %6d   %12lu       %10lu      %11lu\r\n",Index + 1,
+                                Print("  %6d   %12lu       %10lu      %11lu\r\n",Index + 1,
                                        RegionLargest[Index],RegionFree[Index],
                                        ((unsigned long)(UmbRegions[Index].End -
                                         UmbRegions[Index].Start)) * 16l);
@@ -833,51 +977,51 @@ char *RequestedModule;
         if (Mode == MEM_MODE_MODULE) {
                 for (Index = 0; Index < MemModuleCount; Index++)
                         if (stricmp(MemModules[Index].Name,RequestedModule) == 0) {
-                                printf("                   ----------------\r\n");
-                                printf("  Conventional  %10lu\r\n",MemModules[Index].Conventional);
-                                printf("  Upper         %10lu\r\n",MemModules[Index].Upper);
-                                printf("  Total Size:   %10lu\r\n",
+                                Print("                   ----------------\r\n");
+                                Print("  Conventional  %10lu\r\n",MemModules[Index].Conventional);
+                                Print("  Upper         %10lu\r\n",MemModules[Index].Upper);
+                                Print("  Total Size:   %10lu\r\n",
                                        MemModules[Index].Conventional + MemModules[Index].Upper);
                                 }
                 if (!Found) {
-                        printf("Module %s not found.\r\n",RequestedModule);
+                        Print("Module %s not found.\r\n",RequestedModule);
                         exit(1);
                         }
                 }
 
         if (Mode == MEM_MODE_SUMMARY || Mode == MEM_MODE_CLASSIFY ||
             Mode == MEM_MODE_DEBUG) {
-                printf("\r\nMemory Summary:\r\n\r\n");
-                printf("  Type of Memory       Total   =    Used    +    Free\r\n");
-                printf("  ----------------  ----------   ----------   ----------\r\n");
-                printf("  Conventional   %10lu  %10lu  %10lu\r\n",
+                Print("\r\nMemory Summary:\r\n\r\n");
+                Print("  Type of Memory       Total   =    Used    +    Free\r\n");
+                Print("  ----------------  ----------   ----------   ----------\r\n");
+                Print("  Conventional   %10lu  %10lu  %10lu\r\n",
                        ConventionalTotal,ConventionalTotal - ConventionalFree,
                        ConventionalFree);
-                printf("  Upper          %10lu  %10lu  %10lu\r\n",
+                Print("  Upper          %10lu  %10lu  %10lu\r\n",
                        UpperTotal,UpperTotal - UpperFree,UpperFree);
-                printf("  Reserved                0           0           0\r\n");
-                printf("  Extended (XMS) %10lu  %10lu  %10lu\r\n",
+                Print("  Reserved                0           0           0\r\n");
+                Print("  Extended (XMS) %10lu  %10lu  %10lu\r\n",
                        ExtendedTotal,ExtendedTotal > ExtendedFree ?
                        ExtendedTotal - ExtendedFree : 0l,ExtendedFree);
-                printf("  ----------------  ----------   ----------   ----------\r\n");
-                printf("  Total memory     %10lu  %10lu  %10lu\r\n",
+                Print("  ----------------  ----------   ----------   ----------\r\n");
+                Print("  Total memory     %10lu  %10lu  %10lu\r\n",
                        ConventionalTotal + UpperTotal + ExtendedTotal,
                        ConventionalTotal + UpperTotal + ExtendedTotal -
                        ConventionalFree - UpperFree - ExtendedFree,
                        ConventionalFree + UpperFree + ExtendedFree);
-                printf("  Total under 1 MB %9lu  %10lu  %10lu\r\n",
+                Print("  Total under 1 MB %9lu  %10lu  %10lu\r\n",
                        ConventionalTotal + UpperTotal,
                        ConventionalTotal + UpperTotal - ConventionalFree - UpperFree,
                        ConventionalFree + UpperFree);
-                printf("\r\nLargest executable program size %10lu\r\n",ConventionalLargest);
-                printf("Largest free upper memory block %10lu\r\n",UpperLargest);
+                Print("\r\nLargest executable program size %10lu\r\n",ConventionalLargest);
+                Print("Largest free upper memory block %10lu\r\n",UpperLargest);
                 if (GetHmaState(&HmaState) && HmaState != 0)
-                        printf("MS-DOS is resident in the high memory area.\r\n");
+                        Print("MS-DOS is resident in the high memory area.\r\n");
                 else
-                        printf("The high memory area is available.\r\n");
+                        Print("The high memory area is available.\r\n");
                 if (Mode == MEM_MODE_DEBUG && ReadXmsInfo()) {
-                        printf("Memory accessible using Int 15h %10lu\r\n",0l);
-                        printf("XMS version  %u.%02u; driver version  %u.%02u\r\n",
+                        Print("Memory accessible using Int 15h %10lu\r\n",0l);
+                        Print("XMS version  %u.%02u; driver version  %u.%02u\r\n",
                                XmsVersion >> 8,XmsVersion & 0xff,
                                XmsDriverVersion >> 8,XmsDriverVersion & 0xff);
                         }
@@ -1032,6 +1176,10 @@ void    DisplayBaseDetail()                                                     
                         while ( (FP_SEG(ThisConfigArenaPtr) > FP_SEG(ThisArenaPtr)) &&                                           /* ;an000; */
                                 (FP_SEG(ThisConfigArenaPtr) < FP_SEG(NextArenaPtr))    )                                         /* ;an000; */
                               {                                                                                                  /* ;an000; */
+                                /* Not every system block holds entries: the one below the UMBs does not. */
+                                if (ThisConfigArenaPtr -> Signature == NUL ||
+                                    strchr("BDFILSTX",ThisConfigArenaPtr -> Signature) == (char *)0)
+                                        break;
                                 strcpy(SystemDataOwner," ");                                                                     /* ;an000; */
                                 switch(ThisConfigArenaPtr -> Signature)                                                          /* ;an000; */
                                       {                                                                                          /* ;an000; */
@@ -1602,7 +1750,7 @@ unsigned char   Message_Type;                                                   
         InRegs.x.cx = No_Replace;                                               /* no replaceable subparms              */       /* ;an000; */
         InRegs.h.dl = No_Input;                                                 /* no keyboard input                    */       /* ;an000; */
         InRegs.h.dh = Message_Type;                                             /* type of message to display           */       /* ;an000; */
-        sysdispmsg(&InRegs,&OutRegs);                                          /* display the message                  */        /* ;an000; */
+        DisplayMessage();                                          /* display the message                  */        /* ;an000; */
                                                                                                                                  /* ;an000; */
         return;                                                                                                                  /* ;an000; */
         }                                                                                                                        /* ;an000; */
@@ -1650,7 +1798,7 @@ unsigned long int    *Replace_Parm;                                             
         InRegs.h.dl = No_Input;                                                                                                  /* ;an000; */
         InRegs.h.dh = Message_Type;                                                                                              /* ;an000; */
         InRegs.x.si = (unsigned int)&sublist[1];                                                                                 /* ;an000; */
-        sysdispmsg(&InRegs,&OutRegs);                                                                                            /* ;an000; */
+        DisplayMessage();                                                                                            /* ;an000; */
         }                                                                                                                        /* ;an000; */
         return;                                                                                                                  /* ;an000; */
 }                                                                                                                                /* ;an000; */
@@ -1720,7 +1868,7 @@ char    *Replace_Parm1;                                                         
         InRegs.h.dl = No_Input;                                                                                                  /* ;an000; */
         InRegs.h.dh = Message_Type;                                                                                              /* ;an000; */
         InRegs.x.si = (unsigned int)&sublist[1];                                                                                 /* ;an000; */
-        sysdispmsg(&InRegs,&OutRegs);                                                                                            /* ;an000; */
+        DisplayMessage();                                                                                            /* ;an000; */
         }                                                                                                                        /* ;an000; */
         return;                                                                                                                  /* ;an000; */
 }                                                                                                                                /* ;an000; */
@@ -1834,7 +1982,7 @@ int               Replace_Message1;                                             
         InRegs.h.dl = No_Input;                                                                                                  /* ;an000; */
         InRegs.h.dh = Message_Type;                                                                                              /* ;an000; */
         InRegs.x.si = (unsigned int)&sublist[1];                                                                                 /* ;an000; */
-        sysdispmsg(&InRegs,&OutRegs);                                                                                            /* ;an000; */
+        DisplayMessage();                                                                                            /* ;an000; */
         }                                                                                                                        /* ;an000; */
         return;                                                                                                                  /* ;an000; */
 }                                                                                                                                /* ;an000; */
@@ -1931,7 +2079,7 @@ int                     Replace_Message2;                                       
         InRegs.h.dl = No_Input;                                                                                                  /* ;an000; */
         InRegs.h.dh = Message_Type;                                                                                              /* ;an000; */
         InRegs.x.si = (unsigned int)&sublist[1];                                                                                 /* ;an000; */
-        sysdispmsg(&InRegs,&OutRegs);                                                                                            /* ;an000; */
+        DisplayMessage();                                                                                            /* ;an000; */
         }                                                                                                                        /* ;an000; */
         return;                                                                                                                  /* ;an000; */
 }                                                                                                                                /* ;an000; */
@@ -2021,7 +2169,7 @@ char                    *Replace_Message2;                                      
         InRegs.h.dl = No_Input;                                                                                                  /* ;an000; */
         InRegs.h.dh = Message_Type;                                                                                              /* ;an000; */
         InRegs.x.si = (unsigned int)&sublist[1];                                                                                 /* ;an000; */
-        sysdispmsg(&InRegs,&OutRegs);                                                                                            /* ;an000; */
+        DisplayMessage();                                                                                            /* ;an000; */
         }                                                                                                                        /* ;an000; */
         return;                                                                                                                  /* ;an000; */
 }                                                                                                                                /* ;an000; */
@@ -2083,7 +2231,7 @@ unsigned long int       *Replace_Value2;                                        
         InRegs.h.dl = No_Input;                                                                                                  /* ;an000; */
         InRegs.h.dh = Message_Type;                                                                                              /* ;an000; */
         InRegs.x.si = (unsigned int)&sublist[1];                                                                                 /* ;an000; */
-        sysdispmsg(&InRegs,&OutRegs);                                                                                            /* ;an000; */
+        DisplayMessage();                                                                                            /* ;an000; */
         }                                                                                                                        /* ;an000; */
         return;                                                                                                                  /* ;an000; */
 }                                                                                                                                /* ;an000; */

@@ -65,6 +65,9 @@ mcopy -o -i "$IMAGE" "$QEXIT" ::QEXIT.COM
     printf 'MEM /MODULE:COMMAND > NUL\r\nIF ERRORLEVEL 1 ECHO MEM_SYNONYM_FAIL\r\n'
     printf 'MEM /M MISSING\r\n'
     printf 'IF ERRORLEVEL 1 ECHO MEM_MISSING_PASS\r\n'
+    printf 'ECHO MEM_PROGRAM_BEGIN\r\nMEM /PROGRAM\r\nIF NOT ERRORLEVEL 1 ECHO MEM_PROGRAM_PASS\r\n'
+    printf 'ECHO MEM_PROGRAM_HIGH_BEGIN\r\nLH MEM /PROGRAM\r\nIF NOT ERRORLEVEL 1 ECHO MEM_PROGRAM_HIGH_PASS\r\n'
+    printf 'MEM > NUL\r\nIF NOT ERRORLEVEL 1 ECHO MEM_SUMMARY_PASS\r\n'
     printf 'STATE.COM\r\nQEXIT.COM\r\n'
 } | mcopy -o -i "$IMAGE" - ::AUTOEXEC.BAT
 run_image "$IMAGE" "$LOG"
@@ -84,6 +87,22 @@ do
         exit 1
     fi
 done
+
+# The DOS 4 listing once hung on its first line, and listed the block below the
+# UMBs as thousands of empty entries when MEM itself was loaded high.
+for listing in MEM_PROGRAM MEM_PROGRAM_HIGH; do
+    text=$(tr -d '\r' < "$LOG" | sed -n "/^${listing}_BEGIN/,/^${listing}_PASS/p")
+    if ! grep -Fq "${listing}_PASS" <<<"$text" || ! grep -Fq 'Interrupt Vector' <<<"$text" \
+        || ! grep -Fq -e '-- Free --' <<<"$text" || (( $(wc -l <<<"$text") > 80 )); then
+        echo "FAIL: $listing is not a complete listing" >&2
+        head -40 <<<"$text" >&2
+        exit 1
+    fi
+done
+if ! grep -Fq 'MEM_SUMMARY_PASS' "$LOG"; then
+    echo 'FAIL: MEM without switches must exit with 0' >&2
+    exit 1
+fi
 
 if grep -Fq 'MEM_SYNONYM_FAIL' "$LOG"; then
     echo 'FAIL: a MEM long or compact switch synonym failed' >&2
