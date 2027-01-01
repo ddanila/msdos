@@ -12,7 +12,9 @@ Architecture:
   3. Extract character bytes (skip attribute bytes), form 80x25 text
   4. Strip trailing whitespace per line, collapse into searchable string
   5. Match next rule's pattern as substring
-  6. On match: send keystrokes via QMP send-key, advance to next rule
+  6. On match: wait until the screen is complete, as a program that is still
+     drawing may drop keys; send keystrokes via QMP send-key, advance to next
+     rule
   7. After all rules: capture final screen for verification
 
 Video memory layout (CGA/EGA/VGA text mode):
@@ -44,6 +46,8 @@ COLS = 80
 ROWS = 25
 POLL_INTERVAL = 0.3
 KEY_DELAY = 0.05
+SETTLE = 0.3        # a screen that stays the same for this long is complete
+SETTLE_LIMIT = 3.0  # some never are
 TIMEOUT = float(os.environ.get('SCREEN_EXPECT_TIMEOUT', '120'))
 
 
@@ -149,6 +153,16 @@ def read_screen_text(qmp: QMPConnection, tmp_path: str) -> str:
     return '\n'.join(lines)
 
 
+def settle(qmp: QMPConnection, tmp_path: str, screen: str) -> None:
+    """Wait until the screen stops changing."""
+    start = since = time.monotonic()
+    while time.monotonic() - since < SETTLE and time.monotonic() - start < SETTLE_LIMIT:
+        time.sleep(0.05)
+        now = read_screen_text(qmp, tmp_path)
+        if now != screen:
+            screen, since = now, time.monotonic()
+
+
 def send_keys(qmp: QMPConnection, keys_str: str) -> None:
     """Send a sequence of keystrokes.  Keys separated by '+'."""
     if keys_str.startswith("hmp:"):
@@ -198,7 +212,9 @@ def main() -> None:
                 log.write(f"=== Rule {rule_idx}: matched '{pattern}' ===\n")
                 log.write(screen + '\n\n')
                 print(f"  rule[{rule_idx}] matched: {pattern[:60]}", flush=True)
-                send_keys(qmp, response)
+                if response:
+                    settle(qmp, tmp_path, screen)
+                    send_keys(qmp, response)
                 rule_idx += 1
                 time.sleep(0.5)
             else:
