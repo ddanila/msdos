@@ -70,8 +70,12 @@ build/deployment where declared. See the [Makefile](../Makefile) for the live
 suite and [EMULATION.md](../EMULATION.md) for hardware-specific gates.
 
 Use `FAIL_ON_SKIP=1 make test` to reject skips in tests that support this policy.
-Automatic CI is paused. A manifest check validates evidence registration; it
-does not execute every referenced test or prove retail parity.
+The [CI workflow](../.github/workflows/ci.yml) runs `make test-fast` on
+pushes to `master` and pull requests, excluding Markdown-only changes.
+Start it manually to include the full `make test` suite.
+
+A manifest check validates evidence registration. It does not execute every
+referenced test or prove retail parity.
 
 Entries use these levels where supported:
 
@@ -412,6 +416,13 @@ implementation-plan bullet to its retained evidence. It distinguishes focused
 component results from current-core and full-release claims. The
 [release record](../locales/ru/release-qualification.json) retains the successful
 full suite and selected artifact hashes; the audit closes the Russian scope.
+
+## Baltic qualification history
+
+The [final acceptance audit](../locales/baltic/acceptance-audit.json)
+records completion of the optional CP775 pack for all three languages.
+The milestones below describe what each test covered and which checks
+were still open at that stage.
 
 The [Baltic foundation qualification](../locales/baltic/foundation-qualification.json)
 records `make test-baltic-font-sources`, included in `make test`. It checks the
@@ -779,6 +790,8 @@ maps every BALTIC.md requirement to retained evidence, checks each language
 under the required memory and installed profiles, and verifies shared release
 and legacy BIOS gates. Historical source controls and metadata-only changes
 are explicitly scoped; unrelated locale and product epics remain open.
+
+## DWED editor qualification
 
 The DWED undo-journal probes replay grouped line deltas against an independent
 text model in LOW and HIGH/UMB. They cover branching, eviction, saved-state
