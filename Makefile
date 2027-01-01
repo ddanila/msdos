@@ -1603,12 +1603,12 @@ test-lfn-qemu: lfn
 	bash tests/test_lfn_qemu.sh
 	bash tests/test_lfn_edge_qemu.sh
 
-# A standard 1.44 MB disk: the minimal system, the memory managers, MEM and LFN.EXE.
+# A standard 1.44 MB disk: the minimal system, the memory managers, MEM, MOUSE and LFN.EXE.
 lfn-floppy: deploy lfn
 	@set -e; mkdir -p "$(OUT)"; image=$$(mktemp "$(OUT)/lfn.XXXXXX"); \
 	trap 'rm -f "$$image"' EXIT; \
 	$(MAKE) minimal-floppy FLOPPY="$$image"; \
-	mcopy -i "$$image" $(HIMEM_SYS) $(EMM386_EXE) $(MEM_EXE) ::; \
+	mcopy -i "$$image" $(HIMEM_SYS) $(EMM386_EXE) $(MEM_EXE) $(MOUSE_COM) ::; \
 	mcopy -i "$$image" "$(LFN_DIR)/LFN.EXE" ::LFN.EXE; \
 	printf '@ECHO OFF\r\nLFN.EXE\r\n' | mcopy -i "$$image" - ::AUTOEXEC.BAT; \
 	mv "$$image" "$(OUT)/floppy-lfn.img"
