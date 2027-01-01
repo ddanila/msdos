@@ -10,8 +10,7 @@ test -f "$INPUT"
 RUN=$(mktemp -d "$ROOT/out/xms-emm-mode.XXXXXX")
 echo "Evidence: $RUN"
 export MTOOLS_NO_VFAT=1 MTOOLS_SKIP_CHECK=1
-shasum -a 256 "$INPUT" "$ROOT/src/DEV/HIMEM/HIMEM.SYS" \
-    "$ROOT/src/MEMM/MEMM/EMM386.EXE" > "$RUN/inputs.sha256"
+shasum -a 256 "$INPUT" > "$RUN/inputs.sha256"
 qemu-system-i386 --version > "$RUN/emulator.txt"
 for variant in good wrong-address wrong-data wrong-descriptor; do
     args=(-f bin)
@@ -24,8 +23,6 @@ for variant in good wrong-address wrong-data wrong-descriptor; do
         if [[ "$residency" == HIGH ]]; then hma=1; fi
         nasm "${args[@]}" -DEXPECT_HMA="$hma" "$ROOT/tests/xms_emm_mode_probe.asm" -o "$prefix.com"
         cp "$INPUT" "$prefix.img"
-        mcopy -o -i "$prefix.img" "$ROOT/src/DEV/HIMEM/HIMEM.SYS" ::HIMEM.SYS
-        mcopy -o -i "$prefix.img" "$ROOT/src/MEMM/MEMM/EMM386.EXE" ::EMM386.EXE
         mcopy -o -i "$prefix.img" "$prefix.com" ::XMSMODE.COM
         printf 'DEVICE=A:\\HIMEM.SYS\r\nDOS=%s\r\nDEVICE=A:\\EMM386.EXE M5\r\n' "$residency" \
             | mcopy -o -i "$prefix.img" - ::CONFIG.SYS

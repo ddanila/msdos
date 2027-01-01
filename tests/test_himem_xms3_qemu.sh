@@ -17,7 +17,6 @@ done
 
 nasm -f bin "$ROOT/tests/himem_xms3_probe.asm" -o "$PROBE"
 cp "$BASE" "$IMAGE"
-mcopy -o -i "$IMAGE" "$ROOT/src/DEV/HIMEM/HIMEM.SYS" ::HIMEM.SYS
 mcopy -o -i "$IMAGE" "$PROBE" ::XMS3.COM
 printf 'DEVICE=A:\\HIMEM.SYS /TESTMEM:OFF\r\n' | mcopy -o -i "$IMAGE" - ::CONFIG.SYS
 printf '@ECHO OFF\r\nCTTY AUX\r\nXMS3.COM\r\n' | mcopy -o -i "$IMAGE" - ::AUTOEXEC.BAT

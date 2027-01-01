@@ -19,7 +19,6 @@ done
 
 cp "$BASE" "$IMAGE"
 nasm -f bin "$ROOT/tests/qemu_exit.asm" -o "$QEXIT"
-mcopy -o -i "$IMAGE" "$ROOT/src/DEV/HIMEM/HIMEM.SYS" ::HIMEM.SYS
 mcopy -o -i "$IMAGE" "$ROOT/src/CMD/MEM/MEM.EXE" ::MEM.EXE
 mcopy -o -i "$IMAGE" "$QEXIT" ::QEXIT.COM
 {

@@ -821,6 +821,7 @@ test-keyb-layout-qemu: deploy
 test-backup-restore: deploy
 	bash tests/test_backup_restore.sh
 
+test: test-diskcomp-diskcopy
 test-diskcomp-diskcopy: deploy
 	bash tests/test_diskcomp_diskcopy.sh
 
@@ -1019,6 +1020,7 @@ test-smartdrv-write-qemu: deploy
 test-smartdrv-reboot-qemu: deploy
 	bash tests/test_smartdrv_reboot_qemu.sh
 
+test: test-xma-drivers-qemu
 test-xma-drivers-qemu: deploy
 	bash tests/test_xma_drivers_qemu.sh
 
@@ -1043,9 +1045,11 @@ test-config-stacks-qemu: deploy
 test-config-dos-qemu: deploy
 	bash tests/test_config_dos_qemu.sh
 
+test: test-xms-umb-transaction-qemu
 test-xms-umb-transaction-qemu: deploy
 	bash tests/test_xms_umb_transaction_qemu.sh
 
+test: test-himem-qemu
 test-himem-qemu: deploy test-himem-testmem-qemu
 	bash tests/test_himem_qemu.sh
 
@@ -1089,12 +1093,15 @@ test-286-acceptance: deploy
 test-hardware-matrix: deploy
 	bash tests/test_hardware_matrix.sh
 
+test: test-hma-qemu
 test-hma-qemu: deploy
 	bash tests/test_hma_qemu.sh
 
+test: test-pre386-dosbox
 test-pre386-dosbox: deploy
 	bash tests/test_pre386_dosbox.sh
 
+test: test-mem-umb-qemu
 test-mem-umb-qemu: deploy
 	bash tests/test_mem_umb_qemu.sh
 
@@ -1413,6 +1420,8 @@ test-emm386-address-phases-qemu: deploy
 test-emm386-frames-qemu: deploy
 	bash tests/test_emm386_frames_qemu.sh
 
+.PHONY: test-emm386-load-options-qemu
+test: test-emm386-load-options-qemu
 test-emm386-load-options-qemu: deploy
 	bash tests/test_emm386_load_options_qemu.sh
 
