@@ -68,6 +68,12 @@ static unsigned word(const byte *p)
     return p[0] | ((unsigned)p[1] << 8);
 }
 
+static void put(byte *p, unsigned value)
+{
+    p[0] = value;
+    p[1] = value >> 8;
+}
+
 static void flush(void)
 {
     union REGS r;
@@ -342,8 +348,7 @@ static void encode(byte *r, const char *name, unsigned n, unsigned count, byte s
         index = (n - 1) * 13 + i;
         ch = index > length ? 0xffff : (byte)name[index];
         if (ch >= 128 && ch != 0xffff) ch = page->unicode[ch - 128];
-        r[offsets[i]] = ch;
-        r[offsets[i] + 1] = ch >> 8;
+        put(r + offsets[i], ch);
     }
 }
 

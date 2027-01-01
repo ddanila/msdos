@@ -188,7 +188,7 @@ class Script:
         files = [path for path, value in self.tree.items() if value is not None]
         if not kind:
             grow = 6 if len(files) < 45 else 1
-            kind = r.choices('CcDdRMXL', (grow, grow / 3, 3, 1, 4, 1.2, .6, 1.5))[0]
+            kind = r.choices('CcDdRMXLT', (grow, grow / 3, 3, 1, 4, 1.2, .6, 1.5, 1))[0]
         if kind == 'R' and files:
             old = r.choice(list(self.tree))
             choice = r.random()
@@ -212,6 +212,8 @@ class Script:
             return self.add('X', r.choice(self.folders()[2:]), None, fault)
         elif kind == 'M' and len(self.folders()) < 9:
             return self.add('M', self.place() + (self.name(),), None, fault)
+        elif kind == 'T' and self.tree:
+            return self.add('T', r.choice(list(self.tree)), None, fault)
         elif kind == 'L':
             return self.add('L', r.choice(self.folders()), None)
         elif kind == 'c':
@@ -276,6 +278,8 @@ def perform(tree, step):
         if any(len(p) > len(old) and p[:len(old)] == old for p in tree):
             return {DENIED}, tree
         del after[old]
+    elif kind == 'T':
+        pass                             # the date is not part of the tree
     elif kind == 'R':
         new = place(step['new'])
         if new is None:
