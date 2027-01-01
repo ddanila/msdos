@@ -6,7 +6,7 @@ build is native and open source; runtime tests use emulators.
 
 The default build selects the composed memory profile. Its qualification and
 ownership constraints are recorded in [MEMORY.md](MEMORY.md).
-See [TODO.md](TODO.md) for priorities and
+See [PLAN.md](PLAN.md) for priorities and
 [DOS622_GAPS.md](DOS622_GAPS.md) for compatibility scope and limitations.
 
 ## Requirements
@@ -93,7 +93,7 @@ Use disposable images while evaluating writes. See the
 
 ### Scope and planning
 
-- [Open work](TODO.md) covers DriveSpace, EDIT and the other product priorities.
+- [Open work](PLAN.md) covers DriveSpace, EDIT and the other product priorities.
 - [DOS 6.22 scope](DOS622_GAPS.md) defines the compatibility target and exclusions.
   [DOS 5 limits](DOS5_GAPS.md) records inherited differences.
 - [8086 XMS proposal](docs/proposals/8086-XMS.md) explores an optional extension.

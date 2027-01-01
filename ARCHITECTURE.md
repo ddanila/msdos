@@ -50,4 +50,4 @@ check the full list above, including the separate
 Coverage is contract-based rather than line-based. Its enforced inventories
 and commands are documented in [tests/COVERAGE.md](tests/COVERAGE.md).
 
-Concrete open work belongs in [TODO.md](TODO.md).
+Concrete open work belongs in [PLAN.md](PLAN.md).

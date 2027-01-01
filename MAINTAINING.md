@@ -1,7 +1,7 @@
 # Maintaining the system
 
 Use the release gates in [ARCHITECTURE.md](ARCHITECTURE.md) and keep open work in
-[TODO.md](TODO.md). Give exploratory ideas a topic file under
+[PLAN.md](PLAN.md). Give exploratory ideas a topic file under
 `docs/proposals/` and link it from the proposals section of the roadmap.
 Keep component instructions beside their sources and test procedures under
 `tests/`, linked from [the coverage guide](tests/COVERAGE.md).
