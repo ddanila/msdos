@@ -1,0 +1,408 @@
+#!/usr/bin/env python3
+"""MOUSE.COM with the PS/2 mouse and the serial mouse of QEMU."""
+from concurrent.futures import ThreadPoolExecutor
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import socket
+import struct
+import subprocess
+import tempfile
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+FLOPPY = Path(os.environ.get('FLOPPY_IMAGE') or ROOT / 'out/floppy.img')
+LEFT, RIGHT, MIDDLE = 1, 2, 4
+NAMES = {LEFT: 'left', RIGHT: 'right', MIDDLE: 'middle'}
+UPPER = b'DEVICE=A:\\HIMEM.SYS /TESTMEM:OFF\r\nDEVICE=A:\\EMM386.EXE NOEMS\r\nDOS=HIGH,UMB\r\n'
+
+
+class Machine:
+    """A PC that runs the lines of a batch file; PROBE in them waits for us."""
+
+    def __init__(self, work, lines, arguments=(), config=b''):
+        self.work = work
+        work.mkdir()
+        image = work / 'boot.img'
+        shutil.copyfile(FLOPPY, image)
+        environment = dict(os.environ, MTOOLS_NO_VFAT='1', MTOOLS_SKIP_CHECK='1')
+        for name, source in ('QEXIT.COM', 'qemu_exit.asm'), ('PROBE.COM', 'mouse_probe.asm'):
+            subprocess.run(['nasm', '-f', 'bin', '-o', work / name, ROOT / 'tests' / source], check=True)
+            subprocess.run(['mcopy', '-o', '-i', image, work / name, '::' + name], env=environment, check=True)
+        text = '\r\n'.join(['@ECHO OFF', 'CTTY AUX', *lines, 'ECHO THE-END', 'QEXIT', ''])
+        for name, data in ('AUTOEXEC.BAT', text.encode()), ('CONFIG.SYS', config):
+            subprocess.run(['mcopy', '-o', '-i', image, '-', '::' + name], input=data, env=environment, check=True)
+        # A socket path has to be short.
+        self.sockets = tempfile.TemporaryDirectory(prefix='mouse', dir='/tmp')
+        listeners = []
+        for name in 'serial', 'qmp':
+            listener = socket.socket(socket.AF_UNIX)
+            listener.bind(self.sockets.name + '/' + name)
+            listener.listen(1)
+            listener.settimeout(20)
+            listeners.append(listener)
+        self.process = subprocess.Popen(
+            ['qemu-system-i386', '-display', 'none', '-monitor', 'none', '-cpu', '486', '-m', '16', '-no-reboot', '-boot', 'a',
+             '-drive', 'if=floppy,format=raw,file=%s' % image,
+             '-chardev', 'socket,id=com1,path=%s/serial' % self.sockets.name, '-serial', 'chardev:com1',
+             '-qmp', 'unix:%s/qmp' % self.sockets.name,
+             '-device', 'isa-debug-exit,iobase=0xf4,iosize=0x04', *arguments],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=open(work / 'qemu.log', 'wb'))
+        self.serial, self.control = [listener.accept()[0] for listener in listeners]
+        for listener in listeners:
+            listener.close()
+        self.serial.settimeout(20)
+        self.control.settimeout(20)
+        self.answers = self.control.makefile('r')
+        self.answers.readline()
+        self.command('qmp_capabilities')
+        self.text = b''
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.process.kill()
+        self.process.wait()
+        self.serial.close()
+        self.control.close()
+        self.sockets.cleanup()
+
+    def command(self, name, **arguments):
+        self.control.sendall(json.dumps({'execute': name, 'arguments': arguments}).encode())
+        while True:
+            answer = json.loads(self.answers.readline())
+            assert 'error' not in answer, answer
+            if 'return' in answer:
+                return answer['return']
+
+    def until(self, mark):
+        """The text up to mark."""
+        while mark not in self.text:
+            try:
+                data = self.serial.recv(4096)
+            except socket.timeout:
+                data = b''
+            assert data, 'the machine stopped: %r' % self.text[-2000:]
+            self.text += data
+        text, _, self.text = self.text.partition(mark)
+        return text.decode('latin1').replace('\r', '')
+
+    def take(self, count):
+        while len(self.text) < count:
+            self.text += self.serial.recv(4096)
+        data, self.text = self.text[:count], self.text[count:]
+        return data
+
+    def probe(self):
+        """Wait for the next PROBE; what was on the screen before it."""
+        text = self.until(b'PROBE!')
+        self.segment, self.handler, self.record = struct.unpack('<3H', self.take(6))
+        return text
+
+    def quit(self):
+        self.serial.sendall(b'Q')
+
+    def call(self, number, ax, bx=0, cx=0, dx=0, si=0, di=0, es=0):
+        registers = [value & 0xFFFF for value in (ax, bx, cx, dx, si, di, es)]
+        self.serial.sendall(struct.pack('<cB7H', b'I', number, *registers))
+        return struct.unpack('<7H', self.take(14))
+
+    def mouse(self, ax, *registers, **named):
+        return self.call(0x33, ax, *registers, **named)
+
+    def memory(self, segment, offset, length):
+        self.serial.sendall(struct.pack('<c3H', b'P', segment, offset, length))
+        return self.take(length)
+
+    def poke(self, segment, offset, word):
+        self.serial.sendall(struct.pack('<c3H', b'W', segment, offset, word))
+        assert self.take(1) == b'W'
+
+    def cell(self, column, row, columns=80, page=0):
+        return struct.unpack('<H', self.memory(0xB800, page + 2 * (row * columns + column), 2))[0]
+
+    def send(self, x=0, y=0, press=None, release=None):
+        events = [{'type': 'rel', 'data': {'axis': axis, 'value': value}} for axis, value in (('x', x), ('y', y)) if value]
+        events += [{'type': 'btn', 'data': {'button': NAMES[button], 'down': down}}
+                   for button, down in ((press, True), (release, False)) if button]
+        self.command('input-send-event', events=events)
+
+    def wait(self, read, expected):
+        end = time.time() + 15
+        while True:
+            value = read()
+            if value == expected:
+                return
+            assert time.time() < end, '%s instead of %s' % (value, expected)
+
+    def status(self):
+        return self.mouse(3)[1:4]
+
+    def calls(self):
+        return struct.unpack('<7H', self.memory(self.segment, self.record, 14))
+
+
+def signed(value):
+    return value - 0x10000 if value & 0x8000 else value
+
+
+def check_hardware(machine, kind, irq):
+    """Movement and buttons, the same for both kinds of mouse."""
+    assert machine.mouse(0)[:2] == (0xFFFF, 3)
+    assert machine.mouse(0x24)[1:3] == (0x0700, kind << 8 | irq)
+    machine.wait(machine.status, (0, 320, 96))
+    machine.mouse(0x0B)
+    machine.send(x=40, y=32)                    # 8 mickeys for 8 pixels, 16 in Y
+    machine.wait(machine.status, (0, 360, 112))
+    assert machine.mouse(0x0B)[2:4] == (40, 32)
+    machine.send(x=-100, y=-64)
+    machine.wait(machine.status, (0, 256, 80))  # 260 in the cell at 256
+    assert [signed(value) for value in machine.mouse(0x0B)[2:4]] == [-100, -64]
+
+    held = 0
+    for button in LEFT, MIDDLE, RIGHT:
+        held |= button
+        machine.send(press=button)
+        machine.wait(machine.status, (held, 256, 80))
+    machine.send(x=8)
+    machine.wait(machine.status, (7, 264, 80))
+    for button in LEFT, MIDDLE, RIGHT:
+        held &= ~button
+        machine.send(release=button)
+        machine.wait(machine.status, (held, 264, 80))
+    for number in range(3):
+        assert machine.mouse(5, number)[:4] == (0, 1, 256, 80), number
+        assert machine.mouse(6, number)[:4] == (0, 1, 264, 80), number
+        assert machine.mouse(5, number)[1] == 0, number
+
+    machine.poke(machine.segment, machine.record, 0)
+    machine.mouse(0x0C, cx=0x7F, dx=machine.handler, es=machine.segment)
+    machine.mouse(0x0B)
+    machine.send(x=16)
+    machine.wait(lambda: machine.calls()[:6], (1, 1, 0, 280, 80, 16))
+    for count, (arguments, event, buttons) in enumerate((
+            ({'press': LEFT}, 2, 1), ({'release': LEFT}, 4, 0), ({'press': RIGHT}, 8, 2), ({'release': RIGHT}, 16, 0),
+            ({'press': MIDDLE}, 32, 4), ({'release': MIDDLE}, 64, 0)), 2):
+        machine.send(**arguments)
+        machine.wait(lambda: machine.calls()[:5], (count, event, buttons, 280, 80))
+    old = machine.mouse(0x14, cx=4, dx=machine.handler, es=machine.segment)
+    assert (old[2], old[3], old[6]) == (0x7F, machine.handler, machine.segment), old
+    machine.send(x=16, press=LEFT)              # only the release is wanted
+    machine.wait(machine.status, (1, 296, 80))
+    assert machine.calls()[0] == 7
+    machine.send(release=LEFT)
+    machine.wait(lambda: machine.calls()[:2], (8, 4))
+    machine.mouse(0)
+    machine.send(press=LEFT)
+    machine.send(release=LEFT)
+    machine.wait(lambda: machine.mouse(6, 0)[1], 1)
+    assert machine.calls()[0] == 8, 'reset must forget the handler'
+
+
+def check_functions(machine):
+    """What does not depend on the kind of mouse."""
+    # Limits
+    machine.mouse(0)
+    machine.mouse(7, cx=200, dx=100)            # in the wrong order
+    machine.mouse(8, cx=40, dx=80)
+    assert machine.status() == (0, 200, 80)
+    for x, y, place in (-127, -127, (96, 40)), (127, 127, (200, 80)):
+        for _ in range(3):
+            machine.send(x=x, y=y)
+        machine.wait(machine.status, (0, *place))
+    machine.mouse(4, cx=0, dx=0)
+    assert machine.status() == (0, 96, 40)
+    machine.mouse(0x0F, cx=16, dx=32)           # half the speed
+    machine.send(x=32, y=32)
+    machine.wait(machine.status, (0, 112, 48))
+
+    # The cursor: a cell with other colours, and the cell itself when it leaves
+    machine.call(0x10, 3)
+    machine.mouse(0)
+    machine.poke(0xB800, 2 * (80 * 12 + 40), 0x1741)
+    machine.poke(0xB800, 2 * (80 * 12 + 41), 0x1742)
+    machine.mouse(1)
+    assert machine.cell(40, 12) == 0x6041
+    machine.send(x=8)
+    machine.wait(lambda: machine.cell(41, 12), 0x6042)
+    assert machine.cell(40, 12) == 0x1741
+    machine.mouse(2)
+    machine.mouse(2)
+    machine.mouse(1)
+    assert machine.cell(41, 12) == 0x1742, 'hidden twice, shown once'
+    machine.mouse(0x0A, 0, 0xFF00, 0x0058)      # an X, as VC does for its arrows
+    machine.mouse(1)
+    assert machine.cell(41, 12) == 0x1758
+    machine.mouse(1)
+    machine.mouse(2)
+    assert machine.cell(41, 12) == 0x1742, 'showing twice counts once'
+    machine.mouse(1)
+    machine.poke(0xB800, 2 * (80 * 12 + 41), 0x1E43)
+    machine.mouse(2)
+    assert machine.cell(41, 12) == 0x1E43, 'text written over the cursor must stay'
+
+    machine.mouse(0x0A, 0, 0xFFFF, 0x7700)
+    machine.mouse(1)
+    machine.mouse(0x10, cx=320, dx=90, si=340, di=100)
+    assert machine.cell(41, 12) == 0x1E43, 'the cursor is in the excluded rectangle'
+    machine.mouse(4, cx=0, dx=0)
+    assert machine.cell(0, 0) == 0x7020
+    machine.mouse(1)
+    machine.mouse(4, cx=328, dx=96)
+    assert machine.cell(41, 12) == 0x6943, 'function 1 ends the exclusion'
+
+    # Save, change and restore
+    size = machine.mouse(0x15)[1]
+    assert 0 < size < 1024, size
+    machine.mouse(0x16, dx=0, es=0x7000)
+    machine.mouse(0)
+    assert machine.cell(41, 12) == 0x1E43
+    machine.mouse(0x17, dx=0, es=0x7000)
+    assert machine.status() == (0, 328, 96) and machine.cell(41, 12) == 0x6943
+
+    # A video mode clears the screen; the cursor must not put back old text.
+    machine.call(0x10, 3)
+    machine.mouse(2)
+    assert machine.cell(41, 12) == 0x0720
+    for mode, columns, place, limit in (1, 40, (320, 96), (639, 199)), (3, 80, (320, 96), (639, 199)):
+        machine.call(0x10, mode)
+        machine.mouse(0)
+        assert machine.mouse(0x26)[2:4] == limit
+        machine.mouse(1)
+        assert machine.cell(place[0] * columns // 640, 12, columns) == 0x7020, mode
+        machine.mouse(2)
+    machine.call(0x10, 0x1112)                  # 50 rows
+    machine.mouse(0)
+    assert machine.status() == (0, 320, 200) and machine.mouse(0x26)[2:4] == (639, 399)
+    machine.mouse(1)
+    assert machine.cell(40, 25) == 0x7020
+    machine.call(0x10, 3)
+
+    # Another page of the screen
+    machine.mouse(0)
+    machine.mouse(0x1D, 1)
+    assert machine.mouse(0x1E)[1] == 1
+    machine.mouse(1)
+    assert (machine.cell(40, 12), machine.cell(40, 12, page=0x1000)) == (0x0720, 0x7020)
+    machine.mouse(0)
+
+    # Graphics: positions in pixels, and the picture is left alone
+    for mode, limit, place in (0x12, (639, 479), (321, 240)), (0x13, (639, 199), (320, 100)), (6, (639, 199), (321, 100)):
+        machine.call(0x10, mode)
+        machine.mouse(0)
+        assert machine.mouse(0x26)[2:4] == limit, mode
+        machine.mouse(1)
+        machine.send(x=1)
+        machine.wait(lambda: machine.mouse(0x0B)[2], 1)
+        assert machine.status() == (0, *place), mode
+        segment = 0xB800 if mode == 6 else 0xA000
+        assert machine.memory(segment, 0, 0x4000) == bytes(0x4000), mode
+    machine.call(0x10, 3)
+
+    # Sensitivity, language, and off and on
+    machine.mouse(0x1A, 30, 40, 50)
+    assert machine.mouse(0x1B)[1:4] == (30, 40, 50)
+    assert machine.mouse(0x23)[1] == 0
+    machine.mouse(0)
+    machine.mouse(0x1F)
+    machine.send(x=40)
+    time.sleep(0.3)
+    assert machine.status() == (0, 320, 96), 'off'
+    assert machine.mouse(0x20)[0] == 0x20
+    machine.send(x=40)
+    machine.wait(machine.status, (0, 360, 96))
+    assert machine.mouse(0x21)[:2] == (0xFFFF, 3) and machine.status() == (0, 320, 96)
+    registers = (0x0055, 1, 2, 3, 4, 5, 6)
+    assert machine.mouse(*registers[:6], es=6) == registers, 'an unknown function changes nothing'
+
+
+def vectors(machine, *numbers):
+    return [machine.memory(0, 4 * number, 4) for number in numbers]
+
+
+def session(work, name, options, arguments, found, kind, irq, functions):
+    lines = ['MEM /C > A.TXT', 'PROBE', 'ECHO 1', 'MOUSE' + options, 'IF ERRORLEVEL 1 ECHO FAILED', 'PROBE', 'ECHO 2', 'MOUSE', 'IF ERRORLEVEL 1 ECHO SECOND-REFUSED', 'PROBE',
+             'ECHO 3', 'MOUSE OFF', 'IF ERRORLEVEL 1 ECHO FAILED', 'PROBE', 'MEM /C > B.TXT', 'ECHO 4',
+             'MOUSE off', 'IF ERRORLEVEL 1 ECHO OFF-REFUSED', 'FC A.TXT B.TXT', 'PROBE', 'LH MOUSE' + options, 'PROBE', 'MEM /C', 'MOUSE OFF']
+    numbers = 0x10, 0x33, 0x0B, 0x0C
+    with Machine(work / name, lines, arguments, UPPER) as machine:
+        machine.probe()
+        before = vectors(machine, *numbers)
+        machine.quit()
+        text = machine.probe()
+        assert found in text and 'FAILED' not in text, text
+        check_hardware(machine, kind, irq)
+        if functions:
+            check_functions(machine)
+        machine.quit()
+        text = machine.probe()
+        assert 'already installed' in text and 'SECOND-REFUSED' in text, text
+        machine.send(x=8)                       # and it still works
+        machine.wait(lambda: machine.mouse(0x0B)[2], 8)
+        machine.quit()
+        text = machine.probe()
+        assert 'Mouse driver removed' in text and 'FAILED' not in text, text
+        assert vectors(machine, *numbers) == before
+        machine.send(x=8, press=LEFT)           # nobody listens, nothing breaks
+        machine.send(release=LEFT)
+        machine.quit()
+        text = machine.probe()
+        assert 'not installed' in text and 'OFF-REFUSED' in text, text
+        assert 'no differences' in text.lower(), text
+        machine.quit()
+        assert found in machine.probe()
+        machine.wait(lambda: machine.mouse(0)[:2], (0xFFFF, 3))
+        machine.send(x=40)
+        machine.wait(machine.status, (0, 360, 96))
+        machine.quit()
+        text = machine.until(b'THE-END')
+        line = re.search(r'^ *MOUSE +(.*)$', text, re.M)
+        assert line, text
+        total, conventional, upper = [int(size) for size in line[1].split()]
+        assert conventional == 0 and upper == total, 'LH did not use upper memory: ' + text
+        assert 'Mouse driver removed' in text, text
+    return '%s: movement, buttons, event handler, second copy, removal, upper memory (%s bytes)' % (name, total)
+
+
+def no_mouse(work):
+    """Without a mouse nothing stays resident, and COM1 works as before."""
+    bad = ['MOUSE /X', 'MOUSE /C3', 'MOUSE /C1X', 'MOUSE ON', 'MOUSE OFFX', 'MOUSE /C', 'MOUSE OF']
+    lines = ['MODE COM1:9600,N,8,1 > NUL', 'PROBE', 'MOUSE /Z', 'IF ERRORLEVEL 1 ECHO REFUSED', 'MOUSE /c1/z ', 'IF ERRORLEVEL 1 ECHO REFUSED', 'MOUSE', 'IF ERRORLEVEL 1 ECHO REFUSED', 'PROBE', 'ECHO BAD']
+    for command in bad:
+        lines += [command, 'IF ERRORLEVEL 1 ECHO REFUSED']
+    lines += ['PROBE', 'MOUSE /?', 'IF ERRORLEVEL 1 ECHO FAILED']
+    with Machine(work / 'none', lines, ('-machine', 'pc,i8042=off')) as machine:
+        machine.probe()
+        before = vectors(machine, 0x10, 0x33, 0x0B, 0x0C)
+        machine.quit()
+        text = machine.probe()
+        assert text.count('No mouse found') == text.count('REFUSED') == 3, text
+        assert vectors(machine, 0x10, 0x33, 0x0B, 0x0C) == before
+        machine.quit()
+        text = machine.probe()
+        assert text.count('Invalid parameter') == text.count('REFUSED') == len(bad), text
+        machine.quit()
+        text = machine.until(b'THE-END')
+        assert 'MOUSE [/Z' in text and 'FAILED' not in text, text
+    return 'no mouse, wrong parameters and help'
+
+
+def main():
+    if not FLOPPY.exists():
+        raise SystemExit('ERROR: %s not found; run make deploy first' % FLOPPY)
+    com2 = '-chardev', 'msmouse,id=com2', '-serial', 'chardev:com2'
+    with tempfile.TemporaryDirectory(prefix='mouse.', dir=ROOT / 'out') as work, ThreadPoolExecutor() as pool:
+        work = Path(work)
+        jobs = [pool.submit(session, work, 'PS2', '', (), 'installed for a PS/2 mouse', 4, 0, True),
+                pool.submit(session, work, 'COM2', ' /C2', com2, 'installed for a serial mouse', 2, 3, False),
+                pool.submit(session, work, 'COM2 found by itself', '', (*com2, '-machine', 'pc,i8042=off'), 'installed for a serial mouse', 2, 3, False),
+                pool.submit(no_mouse, work)]
+        for job in jobs:
+            print('  PASS: ' + job.result())
+
+
+if __name__ == '__main__':
+    main()

@@ -294,6 +294,9 @@ jobs:
       - name: MEM /PAGE pauses
         run: python3 tests/test_mem_page_qemu.py
 
+      - name: Mouse driver
+        run: python3 tests/test_mouse_qemu.py
+
       - name: LOADHIGH and LH upper-memory execution
         run: bash tests/test_loadhigh_qemu.sh
 

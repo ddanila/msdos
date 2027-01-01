@@ -30,7 +30,7 @@ AINC     := -I. -ID:\\TOOLS\\INC
 .PHONY: all build-all messages mapper boot inc bios dos cmd cmd_command dev select memm clean test test-native-build-tools test-batch-oracles test-oracle-mutation-coverage test-coverage-manifest test-int21-error-coverage-manifest test-runtime-coverage-manifest test-command-coverage-manifest test-utility-parser-coverage-manifest test-program-interface-coverage-manifest test-dos-interrupt-coverage-manifest test-device-request-coverage-manifest deploy minimal-floppy run-boot test-sys test-help-qemu test-command-startup-qemu test-more-paging-qemu test-misc-qemu test-graftabl-qemu test-mode-redirect-qemu test-keyb-layout-qemu test-backup-restore test-diskcomp-diskcopy test-setver-qemu test-doskey-qemu test-share-nlsfunc-exe2bin test-append test-format test-format-hdd-qemu test-format-one test-format-parallel test-label test-fdisk test-recover test-assign-subst-join test-debug-qemu test-edlin-qemu test-chkdsk-fix test-prompt-yesno test-screen-expect test-select test-drivers-qemu test-ansi-driver-qemu test-display-chain-qemu test-driver-sys-qemu test-driver-geometry-qemu test-printer-driver-qemu test-smartdrv-flush-qemu test-smartdrv-reboot-qemu test-xma-drivers-qemu test-himem-qemu test-himem-xms3-qemu test-himem-286-dosbox test-himem-286-86box test-286-acceptance test-hardware-matrix test-hma-qemu test-pre386-dosbox test-mem-umb-qemu test-loadhigh-qemu test-devicehigh-qemu test-installhigh-qemu test-root-exhaustion-qemu test-disk-exhaustion-qemu test-config-state-qemu test-config-switches-qemu test-config-stacks-qemu test-config-dos-qemu test-xms-umb-transaction-qemu test-config-ifs-qemu test-ifsfunc-filesys-qemu test-config-multitrack-qemu test-emm386-qemu test-emm386-address-phases-qemu test-int21-file-memory-qemu test-int21-path-errors-qemu test-int21-system-qemu test-int21-fcb-qemu test-int21-compat-qemu test-int21-console-qemu test-int21-process-qemu test-int21-tsr-qemu test-int21-media-qemu test-int21-readonly-media-qemu test-dos-interrupt-qemu test-dos-async-interrupt-qemu
 .PHONY: test-ru-profiles-qemu test-ru-install-qemu test-ru-keyboard-qemu test-ru-keyboard-records test-ru-country-records test-ru-country-qemu test-ru-font-sources test-ru-contract test-ru-cpi test-ru-display-qemu test-utility-parser-coverage-manifest test-keyboard-records test-country-records test-country-matrix-qemu test-internal-structure-coverage-manifest test-internal-structures-qemu
 .PHONY: test-program-interface-coverage-manifest test-debug-command-coverage-manifest test-help-coverage-manifest test-expand test-choice test-loadfix-qemu test-exepack-qemu test-deltree-qemu test-move-qemu test-szdd-tool distribution test-distribution test-setup-qemu test-setup-floppy-qemu test-mirror-unformat-qemu test-undelete-qemu
-.PHONY: test-command-step-qemu test-msd-qemu test-scandisk-qemu test-defrag-qemu test-defrag-fat16-qemu test-mem-dos6-qemu test-mem-page-qemu test-memmaker-qemu test-memmaker-rollback-qemu test-power-qemu test-power-api-qemu test-config-menu-qemu test-config-menu-input-qemu
+.PHONY: test-command-step-qemu test-msd-qemu test-scandisk-qemu test-defrag-qemu test-defrag-fat16-qemu test-mem-dos6-qemu test-mem-page-qemu test-mouse-qemu test-memmaker-qemu test-memmaker-rollback-qemu test-power-qemu test-power-api-qemu test-config-menu-qemu test-config-menu-input-qemu
 .PHONY: test-copy-policy-qemu test-86box-286-boot test-platform-286-86box test-pre386-memory-86box test-startup-reboot-286-86box test-himem-residency
 .PHONY: test-xcopy-dos6-qemu test-ega-qemu test-help-ui-qemu test-command-residency
 .PHONY: test-config-numlock-qemu
@@ -261,6 +261,7 @@ ARTIFACTS := \
     CMD/SETVER/SETVER.COM \
     CMD/SETVER/SETVER.EXE \
     CMD/DOSKEY/DOSKEY.COM \
+    CMD/MOUSE/MOUSE.COM \
     CMD/HELP/HELP.COM \
     CMD/HELP/HELP.HLP \
     CMD/MIRROR/MIRROR.COM \
@@ -281,7 +282,7 @@ ARTIFACTS := \
     CMD/INTERSVR/INTERSVR.EXE \
     MEMM/MEMM/EMM386.EXE
 
-test: $(KVIKDOS_SOFT_BIN) test-ru-profiles-qemu test-ru-install-qemu test-ru-keyboard-qemu test-ru-keyboard-records test-ru-country-records test-ru-country-qemu test-ru-font-sources test-ru-contract test-ru-cpi test-ru-display-qemu test-native-build-tools test-keyboard-records test-country-records test-szdd-tool test-drdos-capture test-distribution test-expand test-choice test-loadfix-qemu test-exepack-qemu test-deltree-qemu test-move-qemu test-scandisk-qemu test-defrag-qemu test-defrag-fat16-qemu test-mem-dos6-qemu test-mem-page-qemu test-memmaker-qemu test-memmaker-rollback-qemu test-smartdrv-reboot-qemu test-power-qemu test-power-api-qemu test-mscdex-qemu test-interlnk-qemu test-setup-qemu test-setup-floppy-qemu test-ega-qemu test-help-ui-qemu test-himem-options-qemu test-himem-xms3-qemu test-ems40-extended-qemu test-emm386-address-phases-qemu test-internal-structures-qemu test-supplemental-locale-qemu test-vc-memory-report test-dos-bios-residency test-command-residency test-himem-residency test-batch-oracles test-oracle-mutation-coverage test-coverage-manifest test-int21-error-coverage-manifest test-runtime-coverage-manifest test-command-coverage-manifest test-utility-parser-coverage-manifest test-program-interface-coverage-manifest test-debug-command-coverage-manifest test-help-coverage-manifest test-dos-interrupt-coverage-manifest test-internal-structure-coverage-manifest test-ems40-coverage-manifest test-device-request-coverage-manifest
+test: $(KVIKDOS_SOFT_BIN) test-ru-profiles-qemu test-ru-install-qemu test-ru-keyboard-qemu test-ru-keyboard-records test-ru-country-records test-ru-country-qemu test-ru-font-sources test-ru-contract test-ru-cpi test-ru-display-qemu test-native-build-tools test-keyboard-records test-country-records test-szdd-tool test-drdos-capture test-distribution test-expand test-choice test-loadfix-qemu test-exepack-qemu test-deltree-qemu test-move-qemu test-scandisk-qemu test-defrag-qemu test-defrag-fat16-qemu test-mem-dos6-qemu test-mem-page-qemu test-mouse-qemu test-memmaker-qemu test-memmaker-rollback-qemu test-smartdrv-reboot-qemu test-power-qemu test-power-api-qemu test-mscdex-qemu test-interlnk-qemu test-setup-qemu test-setup-floppy-qemu test-ega-qemu test-help-ui-qemu test-himem-options-qemu test-himem-xms3-qemu test-ems40-extended-qemu test-emm386-address-phases-qemu test-internal-structures-qemu test-supplemental-locale-qemu test-vc-memory-report test-dos-bios-residency test-command-residency test-himem-residency test-batch-oracles test-oracle-mutation-coverage test-coverage-manifest test-int21-error-coverage-manifest test-runtime-coverage-manifest test-command-coverage-manifest test-utility-parser-coverage-manifest test-program-interface-coverage-manifest test-debug-command-coverage-manifest test-help-coverage-manifest test-dos-interrupt-coverage-manifest test-internal-structure-coverage-manifest test-ems40-coverage-manifest test-device-request-coverage-manifest
 	bash tests/run_tests.sh
 
 test-native-build-tools:
@@ -858,6 +859,9 @@ test-memmaker-qemu: deploy
 test-mem-page-qemu: deploy
 	python3 tests/test_mem_page_qemu.py
 
+test-mouse-qemu: deploy
+	python3 tests/test_mouse_qemu.py
+
 test-mem-dos6-qemu: deploy
 	bash tests/test_mem_dos6_qemu.sh
 
@@ -1172,6 +1176,7 @@ DISKCOPY_COM := $(SRC)/CMD/DISKCOPY/DISKCOPY.COM
 SETVER_COM := $(SRC)/CMD/SETVER/SETVER.COM
 SETVER_EXE := $(SRC)/CMD/SETVER/SETVER.EXE
 DOSKEY_COM := $(SRC)/CMD/DOSKEY/DOSKEY.COM
+MOUSE_COM  := $(SRC)/CMD/MOUSE/MOUSE.COM
 HELP_COM   := $(SRC)/CMD/HELP/HELP.COM
 FASTHELP_COM := $(SRC)/CMD/HELP/FASTHELP.COM
 HELP_HLP   := $(SRC)/CMD/HELP/HELP.HLP
@@ -1267,7 +1272,7 @@ $(OUT)/memory-profile: force-memory-profile
 $(FLOPPY): $(OUT)/memory-profile $(BOOT_BIN) $(IO_SYS) $(MSDOS_SYS) $(SYSMENU_OVL) $(COMMAND_COM) $(SYS_COM) $(FORMAT_COM) $(EXPAND_COM) $(SETUP_EXE) $(CHKDSK_COM) $(DEBUG_COM) $(MEM_EXE) $(FDISK_EXE) \
            $(MORE_COM) $(SORT_EXE) $(LABEL_COM) $(FIND_EXE) $(TREE_COM) $(COMP_COM) \
            $(ATTRIB_EXE) $(EDLIN_COM) $(FC_EXE) \
-           $(NLSFUNC_EXE) $(ASSIGN_COM) $(XCOPY_EXE) $(DISKCOMP_COM) $(DISKCOPY_COM) $(SETVER_COM) $(SETVER_EXE) $(DOSKEY_COM) \
+           $(NLSFUNC_EXE) $(ASSIGN_COM) $(XCOPY_EXE) $(DISKCOMP_COM) $(DISKCOPY_COM) $(SETVER_COM) $(SETVER_EXE) $(DOSKEY_COM) $(MOUSE_COM) \
            $(APPEND_EXE) $(RECOVER_COM) $(FASTOPEN_EXE) $(PRINT_COM) $(HELP_COM) $(FASTHELP_COM) $(HELP_HLP) \
            $(MIRROR_COM) $(UNDELETE_COM) $(UNFORMAT_COM) $(CHOICE_COM) $(LOADFIX_COM) $(DELTREE_EXE) $(DEFRAG_EXE) $(MOVE_EXE) $(MSD_EXE) $(SCANDISK_EXE) $(SCANDISK_INI) $(MEMMAKER_EXE) $(SIZER_EXE) $(POWER_EXE) $(MSCDEX_EXE) $(INTERLNK_EXE) $(INTERSVR_EXE) \
            $(FILESYS_EXE) $(REPLACE_EXE) $(JOIN_EXE) $(SUBST_EXE) \
@@ -1324,6 +1329,7 @@ $(FLOPPY): $(OUT)/memory-profile $(BOOT_BIN) $(IO_SYS) $(MSDOS_SYS) $(SYSMENU_OV
 	mcopy -i $@ $(SETVER_COM) ::SETVER.COM
 	mcopy -i $@ $(SETVER_EXE) ::SETVER.EXE
 	mcopy -i $@ $(DOSKEY_COM) ::DOSKEY.COM
+	mcopy -i $@ $(MOUSE_COM) ::MOUSE.COM
 	mcopy -i $@ $(HELP_COM) ::HELP.COM
 	mcopy -i $@ $(FASTHELP_COM) ::FASTHELP.COM
 	mcopy -i $@ $(HELP_HLP) ::HELP.HLP
