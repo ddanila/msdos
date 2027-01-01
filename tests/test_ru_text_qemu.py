@@ -39,7 +39,7 @@ def screen_contains(screen,value,prompt=False,page=866):
                        for x in range(8)) for i,byte in enumerate(value.encode(f'cp{page}'))
                        for y,bits in enumerate(glyphs[byte])):
                 if not prompt or (col==0 and all(not any(pixels[x,row*16+y])
-                    for x in range(3*cell,width) for y in range(16)) and
+                    for x in range((len(value)+1)*cell,width) for y in range(16)) and
                     screen.crop((0,(row+1)*16,width,height)).getbbox() is None):return True
     return False
 

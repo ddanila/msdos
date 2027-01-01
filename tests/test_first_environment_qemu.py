@@ -39,6 +39,10 @@ CASES = (
      ['SET'], ['CONFIG=one', 'FOO=Bar'] + defaults()),
     ('large environment', ['SET ' + line for line in LARGE] + ['SHELL=%s A:\\ /P' % BOOT],
      ['SET'], LARGE + defaults()),
+    # 6.22 has room for this one; CONFIG.SYS gets 1024 bytes here.
+    ('a value that does not fit', ['SET PATH=C:\\DOS'] + ['SET ' + line for line in LARGE] +
+     ['SET PATH=C:\\' + 'Y' * 90, 'SET LAST=1'], ['SET'],
+     ['PATH=C:\\DOS'] + LARGE + ['LAST=1', 'PROMPT=$P$G', 'COMSPEC=' + BOOT]),
     ('secondary shells', ['SET FOO=1'],
      ['A:\\COMMAND /C SET', 'A:\\COMMAND A:\\SUB /C SET', 'SET COMSPEC=', 'A:\\COMMAND /C SET'],
      ['FOO=1'] + defaults() + ['PATH=', 'COMSPEC=' + OTHER] + ['FOO=1', 'PATH=', 'PROMPT=$P$G']),
