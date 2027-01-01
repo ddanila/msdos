@@ -12,7 +12,6 @@ for mode in LOW HIGH; do
     image="$OUT/himem-move-boundary-$mode.img"
     log="$OUT/himem-move-boundary-$mode.log"
     cp "$BASE" "$image"
-    mcopy -o -i "$image" "$ROOT/src/DEV/HIMEM/HIMEM.SYS" ::HIMEM.SYS
     mcopy -o -i "$image" "$OUT/himem-move-boundary.com" ::BOUNDARY.COM
     printf 'DEVICE=A:\\HIMEM.SYS /TESTMEM:OFF\r\nDOS=%s\r\n' "$mode" | mcopy -o -i "$image" - ::CONFIG.SYS
     printf '@ECHO OFF\r\nCTTY AUX\r\nBOUNDARY.COM\r\n' | mcopy -o -i "$image" - ::AUTOEXEC.BAT

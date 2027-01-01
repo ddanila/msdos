@@ -33,7 +33,6 @@ nasm -f bin "$ROOT/tests/qemu_exit.asm" -o "$QEXIT"
     "$ROOT/src/DEV/HIMEM/HIMEM.ASM"
 cp "$FLOPPY" "$IMAGE"
 mdel -i "$IMAGE" ::HELP.HLP >/dev/null 2>&1 || true
-mcopy -o -i "$IMAGE" "$ROOT/src/DEV/HIMEM/HIMEM.SYS" ::HIMEM.SYS
 mcopy -o -i "$IMAGE" "$PROBE" ::HIMOPT.COM
 {
     printf 'DEVICE=A:\\HIMEM.SYS /HMAMIN=1 /NUMHANDLES=3 /INT15=128 /MACHINE:PS2 /A20CONTROL:ON /SHADOWRAM:OFF /CPUCLOCK:OFF /EISA /TESTMEM:OFF /VERBOSE\r\n'
@@ -59,7 +58,6 @@ max_handles_image="$OUT/floppy-himem-max-handles.img"
 max_handles_log="$OUT/himem-max-handles.log"
 cp "$FLOPPY" "$max_handles_image"
 mdel -i "$max_handles_image" ::HELP.HLP >/dev/null 2>&1 || true
-mcopy -o -i "$max_handles_image" "$ROOT/src/DEV/HIMEM/HIMEM.SYS" ::HIMEM.SYS
 mcopy -o -i "$max_handles_image" "$MAX_HANDLES_PROBE" ::HIMOPT.COM
 printf 'DEVICE=A:\\HIMEM.SYS /HMAMIN=1 /NUMHANDLES=128 /INT15=128 /EISA /TESTMEM:OFF\r\n' | \
     mcopy -o -i "$max_handles_image" - ::CONFIG.SYS
@@ -100,7 +98,6 @@ for testmem_mode in ON OFF; do
 done
 
 cp "$FLOPPY" "$VERBOSE_IMAGE"
-mcopy -o -i "$VERBOSE_IMAGE" "$ROOT/src/DEV/HIMEM/HIMEM.SYS" ::HIMEM.SYS
 mcopy -o -i "$VERBOSE_IMAGE" "$QEXIT" ::QEXIT.COM
 printf 'DEVICE=A:\\HIMEM.SYS /V\r\n' | \
     mcopy -o -i "$VERBOSE_IMAGE" - ::CONFIG.SYS
@@ -130,7 +127,6 @@ for eisa_mode in EISA LEGACY; do
         nasm -f bin "$ROOT/tests/himem_eisa_probe.asm" -o "$EISA_PROBE"
         option=/TESTMEM:OFF
     fi
-    mcopy -o -i "$eisa_image" "$ROOT/src/DEV/HIMEM/HIMEM.SYS" ::HIMEM.SYS
     mcopy -o -i "$eisa_image" "$EISA_PROBE" ::EISAPRB.COM
     printf 'DEVICE=A:\\HIMEM.SYS %s\r\n' "$option" | \
         mcopy -o -i "$eisa_image" - ::CONFIG.SYS
@@ -154,7 +150,6 @@ do
     reject_log="$OUT/himem-reject-$tag.log"
     cp "$FLOPPY" "$reject_image"
     mdel -i "$reject_image" ::HELP.HLP >/dev/null 2>&1 || true
-    mcopy -o -i "$reject_image" "$ROOT/src/DEV/HIMEM/HIMEM.SYS" ::HIMEM.SYS
     mcopy -o -i "$reject_image" "$REJECT_PROBE" ::HIMREJ.COM
     printf 'DEVICE=A:\\HIMEM.SYS %s\r\n' "$option" \
         | mcopy -o -i "$reject_image" - ::CONFIG.SYS

@@ -67,7 +67,6 @@ cp "$HDD_TEMPLATE" "$HDD0"
 cp "$HDD_TEMPLATE" "$HDD1"
 cp "$BASE" "$HIGH_IMAGE"
 mcopy -o -i "$HIGH_IMAGE" "$HIGH_PROBE" ::INTERNAL.COM
-mcopy -o -i "$HIGH_IMAGE" "$ROOT/src/DEV/HIMEM/HIMEM.SYS" ::HIMEM.SYS
 {
     printf 'DEVICE=HIMEM.SYS /NUMHANDLES=32\r\n'
     printf 'DOS=HIGH\r\n'

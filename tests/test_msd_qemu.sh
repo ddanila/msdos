@@ -107,8 +107,6 @@ done
 
 cp "$BASE" "$MANAGER_IMAGE"
 mcopy -o -i "$MANAGER_IMAGE" "$ROOT/src/CMD/MSD/MSD.EXE" ::MSD.EXE
-mcopy -o -i "$MANAGER_IMAGE" "$ROOT/src/DEV/HIMEM/HIMEM.SYS" ::HIMEM.SYS
-mcopy -o -i "$MANAGER_IMAGE" "$ROOT/src/MEMM/MEMM/EMM386.EXE" ::EMM386.EXE
 mcopy -o -i "$MANAGER_IMAGE" "$EXIT_COM" ::QEXIT.COM
 printf 'DEVICE=A:\\HIMEM.SYS\r\nDEVICE=A:\\EMM386.EXE RAM M5\r\n' | \
     mcopy -o -i "$MANAGER_IMAGE" - ::CONFIG.SYS

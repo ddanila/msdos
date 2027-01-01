@@ -245,8 +245,6 @@ for mode in high low; do
     fi
     cp "$BASE" "$image"
     mcopy -o -i "$image" "$ROOT/src/CMD/INTERLNK/INTERLNK.EXE" ::INTERLNK.EXE
-    mcopy -o -i "$image" "$ROOT/src/DEV/HIMEM/HIMEM.SYS" ::HIMEM.SYS
-    mcopy -o -i "$image" "$ROOT/src/MEMM/MEMM/EMM386.EXE" ::EMM386.EXE
     mcopy -o -i "$image" "$probe" ::PLACE.COM
     printf 'DEVICE=A:\\HIMEM.SYS\r\nDEVICE=A:\\EMM386.EXE NOEMS M5\r\nDOS=HIGH,UMB\r\n%s=A:\\INTERLNK.EXE /DRIVES:1 /COM:1 /NOSCAN%s\r\n' "$directive" "$option" \
         | mcopy -o -i "$image" - ::CONFIG.SYS
