@@ -166,7 +166,9 @@
       "/M:": {"level": "contract", "evidence": ["tests/test_mem_umb_qemu.sh"], "note": "Accepts the compact named-module form"},
       "/MODULE": {"level": "contract", "evidence": ["tests/test_mem_umb_qemu.sh"], "note": "Long module synonym accepts a separate module name"},
       "/MODULE:": {"level": "contract", "evidence": ["tests/test_mem_umb_qemu.sh"], "note": "Accepts the compact long named-module form"},
-      "/PROGRAM": {"level": "contract", "evidence": ["tests/run_tests.sh"], "note": "Reports loaded programs and their memory use"}
+      "/P": {"level": "contract", "evidence": ["tests/test_mem_page_qemu.py"], "note": "Pauses after each screen; accepted in any position, once"},
+      "/PAGE": {"level": "contract", "evidence": ["tests/test_mem_page_qemu.py"], "note": "Long form of /P"},
+      "/PROGRAM": {"level": "contract", "evidence": ["tests/run_tests.sh", "tests/test_mem_umb_qemu.sh"], "note": "Reports loaded programs and their memory use"}
     }},
     "MEMMAKER.EXE": {"source": "src/CMD/MEMMAKER/MEMMAKER.C", "extractor": "c_parser_literals", "switches": {
       "/?": {"level": "contract", "evidence": ["tests/run_tests.sh"], "note": "Displays concise syntax"},

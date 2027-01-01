@@ -291,6 +291,9 @@ jobs:
       - name: MEM upper-memory diagnostics
         run: bash tests/test_mem_umb_qemu.sh
 
+      - name: MEM /PAGE pauses
+        run: python3 tests/test_mem_page_qemu.py
+
       - name: LOADHIGH and LH upper-memory execution
         run: bash tests/test_loadhigh_qemu.sh
 
