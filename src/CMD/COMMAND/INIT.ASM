@@ -18,6 +18,7 @@ TITLE	COMMAND Initialization
 
 ENVIRONSIZ		EQU	0A0H	;Must agree with values in EVIRONMENT segment
 ENVIRONSIZ2		EQU	092H
+FIRSTENV_INHERIT	EQU	1024	;As in ENVDATA.ASM
 
 ENVBIG			EQU	32768
 ENVSML			EQU	160
@@ -172,6 +173,8 @@ ENVIRONMENT SEGMENT PUBLIC PARA 	; Default COMMAND environment
 	EXTRN	ECOMSPEC:BYTE
 	EXTRN	ENVIREND:BYTE
 	EXTRN	PATHSTRING:BYTE
+	EXTRN	PROMPTSTRING:BYTE
+	EXTRN	FIRSTENV:BYTE
 ENVIRONMENT ENDS
 
 TAIL	SEGMENT PUBLIC PARA
@@ -565,9 +568,15 @@ IUSESLASH:
 	MOV	[COMDRV],AL
 	ADD	AL,40H				; Convert number to uppercase character
 
+	PUSH	AX				; Move the comspec string of the
+	MOV	AX,OFFSET RESGROUP:PATHSTRING	;  default environment
+	MOV	CL,4
+	SHR	AX,CL
+	MOV	DX,CS
+	ADD	AX,DX
+	MOV	ES,AX
+	POP	AX
 	STD
-	CMP	BYTE PTR [CHUCKENV],0		; If a new environment is being built,
-	JNZ	NOTWIDENV			;  move the default comspec string in it
 	PUSH	DS				;  2 bytes to make room for a drivespec.
 	PUSH	ES				;  The drivespec is in ax and is copied
 	POP	DS				;  on to the front of the string.
@@ -579,7 +588,6 @@ IUSESLASH:
 	POP	DS
 	MOV	WORD PTR ES:[ECOMSPEC],AX
 
-NOTWIDENV:
 	CLD					; Add the drivespec to the string
 	MOV	WORD PTR [AUTOBAT],AX		;  used to reference autoexec.bat
 	MOV	WORD PTR [KAUTOBAT],AX		;AN000;  used to reference kautoexe.bat 3/3/KK
@@ -984,6 +992,7 @@ doprt:
 ;*********************************
 
 ARGSDONE:
+	call	build_first_environment
 	mov	es,[envirseg]			;AC000; get environment back
 	ASSUME	ES:ENVIRONMENT
 ;AD060; cmp	ext_msg,set_extended_msg	;AN000; was /msg specified?
@@ -1494,6 +1503,98 @@ RET41:
 	pop	dx
 	RET
 
+
+;
+; A permanent shell keeps the environment that it was given, such as the SET
+; values of CONFIG.SYS, also if a directory was specified for COMMAND.COM. It
+; adds PATH, PROMPT and COMSPEC if they are missing. An environment that is too
+; large for this is left as it is.
+;
+	ASSUME	DS:RESGROUP,ES:NOTHING
+build_first_environment:
+	cmp	[PERMCOM],0
+	je	first_env_ret
+	mov	ax,offset RESGROUP:FIRSTENV
+	mov	cl,4
+	shr	ax,cl
+	mov	dx,cs
+	add	dx,ax				; the new environment
+	mov	es,dx
+	xor	di,di
+	cld
+	mov	ax,ds:[PDB_environ]
+	or	ax,ax
+	jz	first_env_copied
+	mov	ds,ax
+	ASSUME	DS:NOTHING
+	xor	si,si
+first_env_next:
+	cmp	byte ptr [si],0
+	je	first_env_copied
+	cmp	byte ptr cs:[CHUCKENV],0	; was a directory specified?
+	jne	first_env_copy
+	push	si				; then it replaces COMSPEC
+	push	di
+	push	es
+	push	cs
+	pop	es
+	mov	di,offset RESGROUP:COMSPSTRING
+	mov	cx,8
+	repe	cmpsb
+	pop	es
+	pop	di
+	pop	si
+	jne	first_env_copy
+first_env_skip:
+	lodsb
+	or	al,al
+	jnz	first_env_skip
+	jmp	first_env_next
+first_env_copy:
+	cmp	di,FIRSTENV_INHERIT
+	jae	first_env_too_large
+	lodsb
+	stosb
+	or	al,al
+	jnz	first_env_copy
+	jmp	first_env_next
+first_env_too_large:
+	push	cs
+	pop	ds
+	ret
+
+first_env_copied:
+	push	cs
+	pop	ds
+	ASSUME	DS:RESGROUP
+	mov	[ENVIRSEG],dx
+	mov	[CHUCKENV],1			; COMSPEC is not at ECOMLOC in it
+	mov	si,offset RESGROUP:PATHSTRING
+	call	first_env_default
+	mov	si,offset RESGROUP:PROMPTSTRING
+	call	first_env_default
+	mov	si,offset RESGROUP:PATHSTRING
+	add	si,[ECOMLOC]
+	sub	si,8				; the name in front of it
+	call	first_env_default
+first_env_ret:
+	ret
+
+; Add the string at DS:SI at DI, unless the environment has the variable.
+first_env_default:
+	push	si
+	push	di
+	call	IFINDE
+	pop	di
+	pop	si
+	jnc	first_env_ret
+	mov	es,[ENVIRSEG]
+first_env_add:
+	lodsb
+	stosb
+	or	al,al
+	jnz	first_env_add
+	ret
 
 IFINDE:
 	CALL	IFIND				; FIND THE NAME

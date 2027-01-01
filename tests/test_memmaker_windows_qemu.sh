@@ -59,12 +59,12 @@ for version in 31 unknown options; do
     qemu_pid=$!
     if [[ "$version" == options ]]; then
         python3 "$ROOT/tests/serial_expect.py" "$serial_in" "$serial_out" "$log" \
-            'A>' 'MEMMAKER /CUSTOM /SWAP:A\r' \
+            'A:\>' 'MEMMAKER /CUSTOM /SWAP:A\r' \
             'Do programs require expanded memory (Y/N)?' 'N\r' \
             'Use monochrome region B000-B7FF for programs (Y/N)?' 'Y\r'
     else
         python3 "$ROOT/tests/serial_expect.py" "$serial_in" "$serial_out" "$log" \
-            'A>' 'MEMMAKER /BATCH /SWAP:A\r'
+            'A:\>' 'MEMMAKER /BATCH /SWAP:A\r'
     fi
     wait "$qemu_pid" || true
     exec 3>&-

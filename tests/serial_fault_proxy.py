@@ -24,6 +24,8 @@ parser.add_argument("--truncate-write", type=int, default=0,
                     help="truncate this 1-based write request mid-payload")
 parser.add_argument("--drop-read-replies", type=int, default=0,
                     help="drop this many consecutive read replies before recovery")
+parser.add_argument("--drop-write-replies", type=int, default=0,
+                    help="drop the replies to four write requests, from this 1-based one on")
 args = parser.parse_args()
 
 upstream = socket.create_connection(("127.0.0.1", args.upstream), timeout=10)
@@ -45,11 +47,12 @@ sector_response = 0
 request_number = 0
 write_request = 0
 retry_identity = None
+retry_write = None
 
 
 def forward_requests(data):
     """Frame requests for fault injection and record their reply types."""
-    global request_number, write_request, retry_identity
+    global request_number, write_request, retry_identity, retry_write
     client_stream.extend(data)
     while True:
         marker = client_stream.find(b"\xa5\x5a")
@@ -77,6 +80,10 @@ def forward_requests(data):
             retry_identity = None
         if command == 3:
             write_request += 1
+            if retry_write:
+                same = "same" if retry_write == identity else "wrong"
+                print(f"retried write to the {same} sector", flush=True)
+                retry_write = None
         if command == 4:
             print(f"printer request unit {request[3]} byte {request[4]:02x}",
                   flush=True)
@@ -88,7 +95,7 @@ def forward_requests(data):
             print(f"truncated write payload {write_request}", flush=True)
             continue
         else:
-            pending.append((command, identity))
+            pending.append((command, identity, write_request))
             if command == 3 and write_request == args.corrupt_write:
                 request[9 + 100] ^= 0x40
                 print(f"corrupted write payload {write_request}", flush=True)
@@ -97,10 +104,10 @@ def forward_requests(data):
 
 def forward_replies(data):
     """Frame successful replies and optionally corrupt one sector payload."""
-    global sector_response, retry_identity
+    global sector_response, retry_identity, retry_write
     server_stream.extend(data)
     while pending:
-        command, identity = pending[0]
+        command, identity, write_number = pending[0]
         if command == 0:
             if len(server_stream) < 4:
                 return
@@ -113,6 +120,11 @@ def forward_replies(data):
         print(f"reply command {command} bytes {response_size}", flush=True)
         del server_stream[:response_size]
         pending.pop(0)
+        if command == 3 and args.drop_write_replies and (
+                0 <= write_number - args.drop_write_replies < 4):
+            retry_write = identity
+            print(f"dropped write reply {write_number}", flush=True)
+            continue
         if command == 2 and response[:3] == b"\x5a\xa5\x00":
             sector_response += 1
             if sector_response <= args.drop_read_replies:
@@ -149,7 +161,7 @@ while selector.get_map():
         if key.fileobj is client:
             forward_requests(data)
         elif (args.corrupt_sector or args.drop_sector or args.truncate_sector or
-              args.drop_read_replies):
+              args.drop_read_replies or args.drop_write_replies):
             forward_replies(data)
         else:
             peer.sendall(data)

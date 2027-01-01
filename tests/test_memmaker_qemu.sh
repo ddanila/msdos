@@ -58,7 +58,7 @@ timeout 15 qemu-system-i386 -display none -monitor none -machine pc -cpu 486 -m 
     2>/dev/null &
 QEMU_PID=$!
 python3 "$ROOT/tests/serial_expect.py" "$SERIAL_IN" "$SERIAL_OUT" "$LOG" \
-    'A>' 'MOUSE.COM\rMEMMAKER /SWAP:A /W:4,8\r' \
+    'A:\>' 'MOUSE.COM\rMEMMAKER /SWAP:A /W:4,8\r' \
     'Do programs require expanded memory (Y/N)?' 'Y\r' \
     'Use monochrome region B000-B7FF for programs (Y/N)?' 'N\r' \
     'Load this driver into upper memory (Y/N)?' 'Y\r' \
@@ -76,7 +76,7 @@ timeout 40 qemu-system-i386 -display none -monitor none -machine pc -cpu 486 -m 
     2>/dev/null &
 QEMU_PID=$!
 python3 "$ROOT/tests/serial_expect.py" "$SERIAL_IN" "$SERIAL_OUT" "$SESSION_LOG" \
-    'A>' 'QEXIT.COM\r'
+    'A:\>' 'QEXIT.COM\r'
 wait "$QEMU_PID" || true
 exec 3>&-
 cat "$SESSION_LOG" >>"$LOG"
@@ -196,7 +196,7 @@ timeout 40 qemu-system-i386 -display none -monitor none -machine pc -cpu 486 -m 
     2>/dev/null &
 QEMU_PID=$!
 python3 "$ROOT/tests/serial_expect.py" "$SERIAL_IN" "$SERIAL_OUT" "$UNDO_LOG" \
-    'A>' 'MEMMAKER /UNDO /SWAP:A\rIF ERRORLEVEL 1 ECHO MEMMAKER_UNDO_FAILED\rECHO MEMMAKER_UNDO_DONE\rQEXIT.COM\r'
+    'A:\>' 'MEMMAKER /UNDO /SWAP:A\rIF ERRORLEVEL 1 ECHO MEMMAKER_UNDO_FAILED\rECHO MEMMAKER_UNDO_DONE\rQEXIT.COM\r'
 wait "$QEMU_PID" || true
 exec 3>&-
 

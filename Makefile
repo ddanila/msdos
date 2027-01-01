@@ -973,6 +973,11 @@ test-xcopy-dos6-qemu: deploy
 test-config-numlock-qemu: deploy
 	bash tests/test_config_numlock_qemu.sh
 
+test: test-first-environment-qemu
+test-first-environment-qemu: deploy
+	python3 tests/test_first_environment_qemu.py
+
+test: test-config-set-qemu
 test-config-set-qemu: deploy
 	bash tests/test_config_set_qemu.sh
 
@@ -1600,7 +1605,7 @@ test-main:
 
 # What CI runs for a push or a pull request: the checks without an emulator,
 # a few DOS boots, and a short LFN stress run.
-TEST_FAST := test-baltic-country-contract test-baltic-country-records \
+TEST_FAST := test-first-environment-qemu test-config-set-qemu test-baltic-country-contract test-baltic-country-records \
     test-baltic-cpi test-baltic-font-sources test-baltic-keyboard-contract \
     test-baltic-keyboard-records test-batch-oracles test-choice \
     test-command-coverage-manifest test-command-residency \

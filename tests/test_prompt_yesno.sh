@@ -253,7 +253,7 @@ if [[ -S "$COMP_QMP_SOCK" ]] && python3 "$REPO_ROOT/tests/screen_expect.py" \
         'Enter primary filename' 'c+o+m+p+1+dot+t+x+t+ret' \
         'Enter 2nd filename or drive id' 'c+o+m+p+1+dot+t+x+t+ret' \
         'Compare more files' 'n+ret' \
-        'A>' ''; then
+        'A:\>' ''; then
     COMP_SCREEN_OK=1
 fi
 kill "$COMP_QEMU_PID" 2>/dev/null || true
