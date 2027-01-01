@@ -61,14 +61,14 @@ for point in CONFIG AUTOEXEC SYSTEM STATUS; do
     current_autoexec=$(mcopy -i "$image" ::AUTOEXEC.BAT - 2>/dev/null | tr -d '\r')
     backup_config=$(mcopy -i "$image" ::CONFIG.MM - 2>/dev/null | tr -d '\r')
     backup_autoexec=$(mcopy -i "$image" ::AUTOEXEC.MM - 2>/dev/null | tr -d '\r')
-    [[ "$current_config" == "$backup_config" ]]
-    [[ "$current_autoexec" == "$backup_autoexec" ]]
-    ! grep -Eq 'MEMMAKER\.STS|CONFIG\.MMT|AUTOEXEC\.MMT' <<<"$(mdir -b -i "$image" :: 2>/dev/null)"
+    [[ "$current_config" == "$backup_config" ]] || exit 1
+    [[ "$current_autoexec" == "$backup_autoexec" ]] || exit 1
+    ! grep -Eq 'MEMMAKER\.STS|CONFIG\.MMT|AUTOEXEC\.MMT' <<<"$(mdir -b -i "$image" :: 2>/dev/null)" || exit 1
     if [[ "$point" != CONFIG && "$point" != AUTOEXEC ]]; then
         current_system=$(mcopy -i "$image" ::W/SYSTEM.INI - 2>/dev/null | tr -d '\r')
         backup_system=$(mcopy -i "$image" ::W/SYSTEM.UMB - 2>/dev/null | tr -d '\r')
-        [[ "$current_system" == "$backup_system" ]]
-        ! grep -q 'SYSTEM.MMT' <<<"$(mdir -b -i "$image" ::W 2>/dev/null)"
+        [[ "$current_system" == "$backup_system" ]] || exit 1
+        ! grep -q 'SYSTEM.MMT' <<<"$(mdir -b -i "$image" ::W 2>/dev/null)" || exit 1
     fi
 done
 

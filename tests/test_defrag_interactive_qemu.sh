@@ -90,7 +90,7 @@ for marker in \
     grep -Fq "$marker" "$LOG"
 done
 payload="$(mcopy -i "$TARGET" ::CONTROL.TXT - 2>/dev/null | tr -d '\r\n')"
-[[ "$payload" == 'interactive defragmenter payload' ]]
+[[ "$payload" == 'interactive defragmenter payload' ]] || exit 1
 
 CONFIG_SERIAL_BASE="$OUT/defrag-configure-serial"
 CONFIG_SERIAL_IN="$CONFIG_SERIAL_BASE.in"
@@ -120,6 +120,6 @@ grep -Fq 'Optimizing drive B: (full compaction' "$CONFIG_LOG"
 grep -Fq 'Disk map progress: 1 move(s) completed.' "$CONFIG_LOG"
 grep -Fq 'DEFRAG_CONFIGURE_RETURNED' "$CONFIG_LOG"
 payload="$(mcopy -i "$TARGET" ::CONTROL.TXT - 2>/dev/null | tr -d '\r\n')"
-[[ "$payload" == 'interactive defragmenter payload' ]]
+[[ "$payload" == 'interactive defragmenter payload' ]] || exit 1
 
 echo '  PASS: Defrag mouse/keyboard selection, configuration, maps, and progress'

@@ -153,8 +153,8 @@ grep -Fq 'printer request unit 0 byte 48' "$OUT/interlnk-proxy.log"
 grep -Fq 'printer request unit 1 byte 46' "$OUT/interlnk-proxy.log"
 grep -Fq 'printer request unit 1 byte 49' "$OUT/interlnk-proxy.log"
 grep -Fq 'printer request unit 2 byte 47' "$OUT/interlnk-proxy.log"
-! grep -Fq 'printer request unit 0 byte 4a' "$OUT/interlnk-proxy.log"
-! grep -Fq 'RECONERR.TAG' <<<"$(mdir -b -i "$CLIENT_IMAGE" :: 2>/dev/null)"
+! grep -Fq 'printer request unit 0 byte 4a' "$OUT/interlnk-proxy.log" || exit 1
+! grep -Fq 'RECONERR.TAG' <<<"$(mdir -b -i "$CLIENT_IMAGE" :: 2>/dev/null)" || exit 1
 grep -qx '001122334455aaff' <<<"$(mcopy -i "$SERVER_IMAGE" ::WRITTEN.BIN - 2>/dev/null | od -An -tx1 | tr -d ' \n')"
 grep -qx 'fedcba9876543210' <<<"$(mcopy -i "$SERVER_IMAGE_TWO" ::WRITTN2.BIN - 2>/dev/null | od -An -tx1 | tr -d ' \n')"
 grep -qx '50444548' <<<"$(od -An -tx1 "$PRINTER1_OUT" | tr -d ' \n')"
@@ -178,7 +178,7 @@ timeout 15 qemu-system-i386 \
     >/dev/null 2>&1
 DISCONNECTED_RC=$?
 set -e
-[[ $DISCONNECTED_RC -ne 124 ]]
+[[ $DISCONNECTED_RC -ne 124 ]] || exit 1
 grep -Fq 'INTERLNK_OFFLINE_PASS' "$DISCONNECTED_LOG"
 echo '  PASS: Interlnk remains installed offline and /NOPRINTER suppresses its printer hook'
 

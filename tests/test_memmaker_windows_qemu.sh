@@ -82,8 +82,8 @@ for version in 31 unknown options; do
         grep -qi '^DEVICE=A:\\EMM386.EXE X=C800-CFFF NOEMS I=B000-B7FF$' <<<"$config"
         grep -q 'SYSTEM.UMB' <<<"$(mdir -b -i "$image" ::WINDOWS 2>/dev/null)"
     else
-        [[ "$current_hash" == "$original_hash" ]]
-        ! grep -q 'SYSTEM.UMB' <<<"$(mdir -b -i "$image" ::WINDOWS 2>/dev/null)"
+        [[ "$current_hash" == "$original_hash" ]] || exit 1
+        ! grep -q 'SYSTEM.UMB' <<<"$(mdir -b -i "$image" ::WINDOWS 2>/dev/null)" || exit 1
     fi
 done
 

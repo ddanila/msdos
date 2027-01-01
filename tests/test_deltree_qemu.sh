@@ -36,6 +36,6 @@ timeout 25 qemu-system-i386 -display none -monitor none -machine pc -cpu 486 -m 
 grep -Fq 'DELTREE_DECLINE_PASS' "$LOG"
 grep -Fq 'DELTREE_ACCEPT_PASS' "$LOG"
 grep -Fq 'DELTREE_WILD_PASS' "$LOG"
-! grep -Fq 'DELTREE_RECURSE_FAIL' "$LOG"
-! grep -Fq 'DELTREE_MULTI_FAIL' "$LOG"
+! grep -Fq 'DELTREE_RECURSE_FAIL' "$LOG" || exit 1
+! grep -Fq 'DELTREE_MULTI_FAIL' "$LOG" || exit 1
 echo '  PASS: DELTREE recursion, attributes, prompts, multiple targets, and wildcards'

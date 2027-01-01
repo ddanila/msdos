@@ -30,5 +30,5 @@ timeout 20 qemu-system-i386 -display none -monitor none -machine pc -cpu 486 -m 
 
 grep -Fq 'LOADFIX_HIGH ARG1 ARG2' "$LOG"
 grep -Fq 'LOADFIX_STATUS_PASS' "$LOG"
-! grep -Fq 'LOADFIX_STATUS_FAIL' "$LOG"
+! grep -Fq 'LOADFIX_STATUS_FAIL' "$LOG" || exit 1
 echo '  PASS: LOADFIX placement, argument forwarding, and child status propagation'

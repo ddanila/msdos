@@ -42,8 +42,8 @@ for marker in \
     'ScanDisk found no problems.' 'SCANDISK_INTERACTIVE_RETURNED'; do
     grep -Fq "$marker" "$LOG"
 done
-! grep -Fq SCANDISK_INTERACTIVE_FAILED "$LOG"
+! grep -Fq SCANDISK_INTERACTIVE_FAILED "$LOG" || exit 1
 payload="$(mcopy -i "$TARGET" ::CONTROL.TXT - 2>/dev/null | tr -d '\r\n')"
-[[ "$payload" == 'interactive scandisk payload' ]]
+[[ "$payload" == 'interactive scandisk payload' ]] || exit 1
 
 echo '  PASS: ScanDisk full-screen mouse start and current-drive scan'

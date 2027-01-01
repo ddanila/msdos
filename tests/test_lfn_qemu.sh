@@ -64,9 +64,9 @@ PY
         >"$work/log" 2>&1 || status=$?
     cat "$work/log"
     grep -q LFN_PASS "$work/log"
-    [[ $status == 3 ]]
+    [[ $status == 3 ]] || exit 1
     mtype -i "$data" '::Long directory name/Renamed file on disk.txt' | cmp - <(printf hello)
-    [[ $(mdir -b -i "$data" '::Long directory name/' | grep -c .) == 2 ]]
+    [[ $(mdir -b -i "$data" '::Long directory name/' | grep -c .) == 2 ]] || exit 1
     python3 - "$data" <<'PY'
 # Check UTF-16 bytes independently of the host locale or mtools code page.
 import sys

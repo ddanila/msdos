@@ -683,6 +683,10 @@ test-fc-qemu: deploy $(KVIKDOS_SOFT_BIN)
 	python3 tests/test_fc_version.py
 	python3 tests/test_fc_qemu.py
 
+test: test-check-style
+test-check-style:
+	python3 tests/test_check_style.py
+
 test-choice: $(CHOICE_OUT) $(KVIKDOS_SOFT_BIN)
 	bash tests/test_choice.sh
 
@@ -1572,7 +1576,7 @@ test: lfn test-lfn-qemu test-lfn-stress-qemu
 
 # What CI runs for a push or a pull request: the checks without an emulator,
 # a few DOS boots, and a short LFN stress run.
-TEST_FAST := test-baltic-country-contract test-baltic-country-records \
+TEST_FAST := test-check-style test-baltic-country-contract test-baltic-country-records \
     test-baltic-cpi test-baltic-font-sources test-baltic-keyboard-contract \
     test-baltic-keyboard-records test-batch-oracles test-choice \
     test-command-coverage-manifest test-command-residency \

@@ -91,6 +91,6 @@ timeout 30 qemu-system-i386 \
     -boot a -serial stdio -no-reboot \
     -device isa-debug-exit,iobase=0xf4,iosize=0x04 >"$NOSHARE_LOG" 2>&1 || true
 grep -Fq 'MSCDEX_NOSHARE_PASS' "$NOSHARE_LOG"
-! grep -Fq 'MSCDEX_SHARE_FLAGS_FAIL' "$NOSHARE_LOG"
+! grep -Fq 'MSCDEX_SHARE_FLAGS_FAIL' "$NOSHARE_LOG" || exit 1
 
 echo '  PASS: MSCDEX DOS files, ISO/media APIs, EMS maps, and /S sharing state'

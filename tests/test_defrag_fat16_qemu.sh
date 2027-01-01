@@ -108,7 +108,7 @@ timeout 60 qemu-system-i386 -display none -monitor none -machine pc -cpu 486 -m 
     -device isa-debug-exit,iobase=0xf4,iosize=0x04 \
     </dev/null >"$LOG" 2>&1 || true
 grep -Fq DEFRAG_FAT16_REBOOTED "$LOG"
-! grep -Eq 'DEFRAG_(FIRST|HIDDEN)_FAILED' "$LOG"
+! grep -Eq 'DEFRAG_(FIRST|HIDDEN)_FAILED' "$LOG" || exit 1
 grep -Fq '3 fragmented, 2 moved.' "$LOG"
 grep -Fq '1 fragmented, 1 moved.' "$LOG"
 for pair in 'ROOT.BIN:defrag-root.bin' 'NEST/NESTED.BIN:defrag-nested.bin' \
