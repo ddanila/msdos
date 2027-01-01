@@ -71,6 +71,12 @@ assert disk1[510:512] == disk2[510:512] == b"\x55\xaa"
 files1, files2 = root_files(disk1), root_files(disk2)
 assert list(files1)[:2] == ["IO.SYS", "MSDOS.SYS"]
 assert "PACKING.LST" in files1 and files1["PACKING.LST"] == files2["PACKING.LST"]
+# Every program on the full floppy must be on the installation disks too.
+listing = subprocess.run(["mdir", "-b", "-i", str(ROOT / "out/floppy.img"), "::"],
+                         check=True, stdout=subprocess.PIPE, universal_newlines=True).stdout
+built = {line.strip().rpartition("/")[2] for line in listing.splitlines() if line.strip()}
+missing = built - {name for _, name in FILES["boot"] + FILES["compressed"]}
+assert built and not missing, f"not on the installation disks: {sorted(missing)}"
 for relative, destination in FILES["boot"]:
     assert files1[destination] == (CORE[destination] if destination in CORE else (ROOT / relative).read_bytes())
 for relative, destination in FILES["compressed"]:
