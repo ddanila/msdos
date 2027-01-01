@@ -51,7 +51,7 @@
     unsigned char max_width;                                                    /* max width of replaceable field       */       /* ;an000; */
     unsigned char min_width;                                                    /* min width of replaceable field       */       /* ;an000; */
     unsigned char pad_char;                                                     /* pad character for replaceable field  */       /* ;an000; */
-  } sublist[4];                                                                                                                  /* ;an000; */
+  } sublist[5];                                                                                                                  /* ;an000; */
                                                                                                                                  /* ;an000; */
 /*----------------------------------------------------------------------+
 |       define structure used by parser                                 |
@@ -381,7 +381,7 @@ char     *argv[];                                                               
                                                                                                                                  /* ;an000; */
         DisplayExtendedSummary();       /* display extended memory summary */                                                    /* ;an000; */
                                                                                                                                  /* ;an000; */
-        return;                         /* end of MEM main routine */                                                            /* ;an000; */
+        exit(0);                        /* end of MEM main routine */                                                            /* ;an000; */
                                                                                                                                  /* ;an000; */
         }                                                                                                                        /* ;an000; */
 
@@ -1032,6 +1032,10 @@ void    DisplayBaseDetail()                                                     
                         while ( (FP_SEG(ThisConfigArenaPtr) > FP_SEG(ThisArenaPtr)) &&                                           /* ;an000; */
                                 (FP_SEG(ThisConfigArenaPtr) < FP_SEG(NextArenaPtr))    )                                         /* ;an000; */
                               {                                                                                                  /* ;an000; */
+                                /* Not every system block holds entries: the one below the UMBs does not. */
+                                if (ThisConfigArenaPtr -> Signature == NUL ||
+                                    strchr("BDFILSTX",ThisConfigArenaPtr -> Signature) == (char *)0)
+                                        break;
                                 strcpy(SystemDataOwner," ");                                                                     /* ;an000; */
                                 switch(ThisConfigArenaPtr -> Signature)                                                          /* ;an000; */
                                       {                                                                                          /* ;an000; */
