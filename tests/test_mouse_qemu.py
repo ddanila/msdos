@@ -822,6 +822,47 @@ def other_driver(work):
     return 'another mouse driver is left alone'
 
 
+def mouseman(work):
+    args = ('-serial', 'null', '-serial', 'null', '-chardev', 'msmouse,id=logi',
+            '-device', 'isa-serial,index=3,irq=3,chardev=logi')
+    with Machine(work / 'mouseman', ['MOUSE /C4 /LOGI', 'PROBE', 'MOUSE OFF'], args) as m:
+        assert 'installed for a serial mouse' in m.probe()
+        check_hardware(m, 2, 3)
+        m.quit()
+        assert 'removed' in m.until(b'THE-END')
+    return 'MouseMan three-button extension on COM4'
+
+
+def systems_mouse(work):
+    with tempfile.TemporaryDirectory(dir='/tmp') as tmp, socket.socket(socket.AF_UNIX) as listener:
+        path = tmp + '/com3'
+        listener.bind(path)
+        listener.listen(1)
+        listener.settimeout(10)
+        args = ('-serial', 'null', '-chardev', 'socket,id=ms,path=' + path,
+                '-device', 'isa-serial,index=2,irq=5,chardev=ms')
+        lines = ['PROBE', 'MOUSE /C3 /IRQ5 /MSC', 'PROBE', 'MOUSE OFF', 'PROBE']
+        with Machine(work / 'systems', lines, args) as m, listener.accept()[0] as port:
+            m.probe()
+            old = vectors(m, 13)
+            m.quit()
+            text = m.probe()
+            assert 'installed for a serial mouse' in text, text
+            assert m.mouse(0x24)[2] == 0x0205
+            port.sendall(bytes([0x12, 0x83, 4]))
+            time.sleep(.2)
+            port.sendall(bytes([0x83, 4, 250, 12, 246]))
+            m.wait(m.status, (LEFT, 336, 104))
+            port.sendall(bytes([0x84, 0, 0, 0, 0]))
+            m.wait(m.status, (RIGHT | MIDDLE, 336, 104))
+            m.quit()
+            assert 'removed' in m.probe()
+            assert vectors(m, 13) == old
+            m.quit()
+            m.until(b'THE-END')
+    return 'Mouse Systems packets and resynchronization on COM3 IRQ5'
+
+
 def noisy_mouse(work):
     """A mouse that sends other bytes before its M."""
     path = tempfile.mkdtemp(prefix='mouse', dir='/tmp')
@@ -856,7 +897,7 @@ def noisy_mouse(work):
 
 def no_mouse(work):
     """Without a mouse nothing stays resident, and COM1 works as before."""
-    bad = ['MOUSE /X', 'MOUSE /C3', 'MOUSE /C1X', 'MOUSE ON', 'MOUSE OFFX', 'MOUSE /C', 'MOUSE OF']
+    bad = ['MOUSE /X', 'MOUSE /C5', 'MOUSE /IRQ2', 'MOUSE /Z /MSC', 'MOUSE /C1X', 'MOUSE ON', 'MOUSE OFFX', 'MOUSE /C', 'MOUSE OF']
     lines = ['MODE COM1:9600,N,8,1 > NUL', 'PROBE', 'MOUSE /Z', 'IF ERRORLEVEL 1 ECHO REFUSED', 'MOUSE /c1/z ', 'IF ERRORLEVEL 1 ECHO REFUSED', 'MOUSE', 'IF ERRORLEVEL 1 ECHO REFUSED', 'PROBE', 'ECHO BAD']
     for command in bad:
         lines += [command, 'IF ERRORLEVEL 1 ECHO REFUSED']
@@ -888,6 +929,8 @@ def main():
                 pool.submit(session, work, 'COM2 found by itself', '', (*com2, '-machine', 'pc,i8042=off'), 'installed for a serial mouse', 2, 3, False),
                 pool.submit(reboot, work, 'PS2 reboot', 'LH MOUSE', ()),
                 pool.submit(reboot, work, 'COM2 reboot', 'MOUSE /C2', com2),
+                pool.submit(mouseman, work),
+                pool.submit(systems_mouse, work),
                 pool.submit(noisy_mouse, work),
                 pool.submit(other_driver, work),
                 pool.submit(wheel, work),

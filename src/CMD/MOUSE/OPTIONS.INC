@@ -34,6 +34,15 @@ digits_done:
         jne     bad_argument
 number_found:
         pop     ax
+        cmp     dl,'I'
+        jne     check_lines
+        cmp     bx,3
+        jb      bad_argument
+        cmp     bx,7
+        ja      bad_argument
+        mov     irq_request,bl
+        jmp     only_install
+check_lines:
         cmp     dl,'N'
         jne     check_profile
         cmp     bx,1

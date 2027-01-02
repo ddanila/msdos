@@ -94,7 +94,10 @@ screen_y        dw 199
 serial_port     dw 0                    ; 0: PS/2
 serial_irq      db 0
 old_pic         db 0
-packet          db 4 dup (0)
+protocol        db 0                    ; 1 MS, 2 Mouse Systems, 3 MouseMan
+serial_tick     dw 0
+serial_data     db 0
+packet          db 5 dup (0)
 packet_length   db 0
 
 old33           dd 0
@@ -151,7 +154,10 @@ other:  cmp     ax,PRIVATE
         call    erase
         mov     visible,-1
         call    hardware_off
-answer: mov     _DX,4D05h
+        cmp     serial_port,0
+        je      answer
+        call    restore_line
+answer: mov     _DX,4D06h
         xchg    bl,bh
         mov     _BX,bx
         mov     _ES,cs
@@ -805,6 +811,10 @@ int19   proc far
         pop     ds
         call    erase
         call    hardware_off
+        cmp     serial_port,0
+        je      reboot_vectors
+        call    restore_line
+reboot_vectors:
         cli
         xor     ax,ax
         mov     es,ax
@@ -1021,10 +1031,23 @@ next_byte:
         in      al,dx
         test    al,1
         jz      serial_done
+        test    al,1Eh
+        jz      byte_ok
+        mov     packet_length,0
+        sub     dx,5
+        in      al,dx
+        jmp     next_byte
+byte_ok:
         sub     dx,5
         in      al,dx
         mov     bl,packet_length
         mov     bh,0
+        cmp     protocol,2
+        jne     microsoft_byte
+        mov     serial_data,al
+        call    systems_byte
+        jmp     next_byte
+microsoft_byte:
         test    al,40h
         jz      not_first
         xor     bx,bx
@@ -1201,9 +1224,41 @@ serial_line:
         out     dx,al
         add     dx,2
         mov     al,2
+        cmp     protocol,2
+        jne     frame_ready
+        mov     al,7                    ; Mouse Systems 1200 8N2
+frame_ready:
         out     dx,al
         ret
 
+old_speed       dw 0                    ; of a port without a mouse
+old_line        db 0
+old_control     db 0
+old_enable      db 0
+
+restore_line:
+        mov     dx,serial_port
+        add     dx,3
+        mov     al,80h
+        out     dx,al
+        sub     dx,3
+        mov     ax,old_speed
+        out     dx,al
+        inc     dx
+        mov     al,ah
+        out     dx,al
+        add     dx,2
+        mov     al,old_line
+        out     dx,al
+        inc     dx
+        mov     al,old_control
+        out     dx,al
+        sub     dx,3
+        mov     al,old_enable
+        out     dx,al
+        ret
+
+        include SERIAL.INC
 resident_end    label byte
         include WHEEL.INC
 wheel_end       label byte
@@ -1211,13 +1266,9 @@ wheel_end       label byte
 ; ---------------------------------------------------------------------------
 ; Installation
 
-use_port        db 0                    ; 1 and 2: COM1 and COM2, 3: PS/2
+use_port        db 0                    ; 1 and 2: COM1 and COM2, 5: PS/2
 turn_off        db 0
-old_speed       dw 0                    ; of a port without a mouse
-old_line        db 0
-old_control     db 0
-old_enable      db 0
-
+irq_request     db 0
         include LOAD.INC
         include OPTIONS.INC
 
@@ -1320,9 +1371,18 @@ not_low:
         je      command_option
         cmp     al,'d'
         je      command_option
-        cmp     al,4
+        cmp     al,21
+        jb      serial_choice
+        cmp     al,23
+        ja      bad_argument
+        sub     al,20
+        mov     protocol,al
+        jmp     only_install
+serial_choice:
+        cmp     al,5
         ja      bad_argument
         mov     use_port,al
+only_install:
         mov     install_only,1
         jmp     next_argument
 command_option:
@@ -1351,7 +1411,7 @@ query_resident:
         call    resident
         or      bx,bx
         jz      new_driver
-        cmp     dx,4D05h
+        cmp     dx,4D06h
         jne     incompatible
         mov     resident_seg,es
         cmp     operation,'-'
@@ -1402,9 +1462,17 @@ wheel_valid:
         je      hardware_valid
         cmp     use_port,0
         je      hardware_valid
-        cmp     use_port,3
+        cmp     use_port,5
         jne     bad_argument
 hardware_valid:
+        mov     al,protocol
+        or      al,irq_request
+        jz      serial_valid
+        cmp     use_port,1
+        jb      bad_argument
+        cmp     use_port,4
+        ja      bad_argument
+serial_valid:
         mov     dx,offset absent_text
         cmp     operation,0
         jne     fail
@@ -1465,7 +1533,7 @@ try_ega:
         jne     check_mouse
         mov     adapter,1
 check_mouse:
-        cmp     use_port,3
+        cmp     use_port,5
         je      try_ps2
         cmp     use_port,0
         jne     try_serial
@@ -1494,9 +1562,13 @@ no_ps2: cmp     use_port,0
         jne     no_mouse
 try_serial:
         mov     al,use_port
-        cmp     al,2
-        je      second_port
-        mov     si,0
+        xor     ah,ah
+        or      al,al
+        jz      port_index
+        dec     ax
+port_index:
+        shl     ax,1
+        mov     si,ax
         call    find_serial
         jc      serial_found
         cmp     use_port,0
@@ -1677,6 +1749,27 @@ find_serial:
         jnz     irq_known
         mov     serial_irq,3
 irq_known:
+        mov     al,irq_request
+        or      al,al
+        jz      check_irq
+        mov     serial_irq,al
+check_irq:
+        ; Do not steal an enabled IRQ. The previous vector might be in use.
+        call    irq_bit
+        in      al,21h
+        test    al,ah
+        jnz     irq_free
+        mov     serial_port,0
+        jmp     no_serial
+irq_free:
+        mov     dx,serial_port
+        add     dx,3
+        in      al,dx
+        test    al,80h                  ; another user is setting the divisor
+        jz      port_free
+        mov     serial_port,0
+        jmp     no_serial
+port_free:
         call    save_line
         call    serial_line
         mov     dx,serial_port
@@ -1692,6 +1785,12 @@ irq_known:
         add     dx,4
         mov     al,3                    ; power on
         out     dx,al
+        cmp     protocol,2
+        jne     identify_ms
+        mov     button_count,3          ; /MSC explicitly selects a passive mouse
+        stc
+        ret
+identify_ms:
         mov     di,16                   ; other bytes that may come before it
 find_m: mov     cx,6
         call    wait_byte
@@ -1709,6 +1808,10 @@ is_mouse:
         jne     two_buttons
         mov     button_count,3
 two_buttons:
+        cmp     protocol,3
+        jne     serial_identified
+        mov     button_count,3
+serial_identified:
         mov     di,200                  ; some send more about themselves
 skip_rest:
         mov     cx,2
@@ -1718,26 +1821,8 @@ skip_rest:
         jnz     skip_rest
 silent: stc
         ret
-not_serial:                             ; leave the port as it was
-        mov     dx,serial_port
-        add     dx,3
-        mov     al,80h
-        out     dx,al
-        sub     dx,3
-        mov     ax,old_speed
-        out     dx,al
-        inc     dx
-        mov     al,ah
-        out     dx,al
-        add     dx,2
-        mov     al,old_line
-        out     dx,al
-        inc     dx
-        mov     al,old_control
-        out     dx,al
-        sub     dx,3
-        mov     al,old_enable
-        out     dx,al
+not_serial:
+        call    restore_line
         mov     serial_port,0
 no_serial:
         clc
@@ -1827,9 +1912,10 @@ upper_done:
         ret
 
 words           db '/?',0,'?'            ; each with its value
-                db '/Z',0,3             ; the values of use_port
+                db '/Z',0,5             ; the values of use_port
                 db '/C1',0,1
-                db '/C2',0,2
+                db '/C2',0,2,'/C3',0,3,'/C4',0,4
+                db '/IRQ',0,'I','/MS',0,21,'/MSC',0,22,'/LOGI',0,23
                 db '/S',0,'S','/H',0,'H','/V',0,'V','/P',0,'P'
                 db '/WHEEL',0,'w','/LINES:',0,'N'
                 db '/SCROLL:ARROWS',0,11,'/SCROLL:PAGE',0,12,'/SCROLL:OFF',0,10
@@ -1856,7 +1942,7 @@ help_text       db 'Installs the mouse driver.',13,10,13,10
                 db '  /E stay in conventional memory',13,10
                 db '  /L left-handed, /RIGHT normal buttons, /Q quiet',13,10
                 db '  /Z       Use only a PS/2 mouse.',13,10
-                db '  /C1 /C2  Use only a serial mouse on COM1 or COM2.',13,10
+                db '  /C1 to /C4  Serial port [/IRQ3-7] [/MS | /MSC | /LOGI]',13,10
                 db '  OFF      Remove the driver from memory.',13,10,13,10
                 db 'Without a switch, looks for a PS/2 mouse, then on COM1 and COM2.',13,10,'$'
 

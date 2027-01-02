@@ -5,12 +5,12 @@ PS/2 mouse or a serial Microsoft mouse, also with a third button. It was
 written for this project, from public descriptions of the interface, because
 the DOS mouse drivers with open source that we found are all under the GPL.
 
-    MOUSE [/Z | /C1 | /C2]
+    MOUSE [/Z or /C1 through /C4] [options]
     MOUSE OFF
 
 Without a switch it looks for a PS/2 mouse (through the BIOS, INT 15h/C2h),
 then for a serial mouse on COM1 and COM2. `/Z` uses only PS/2, `/C1` and `/C2`
-only that port. `OFF` removes the driver. It keeps 5,264 bytes including the DOS memory block header; `LH MOUSE`
+only that port. `OFF` removes the driver. It keeps 5,504 bytes including the DOS memory block header; `LH MOUSE`
 puts that into upper memory.
 
 Looking for a serial mouse sends a reset to COM1 and COM2. If something else
@@ -106,3 +106,13 @@ Functions 18h and 19h support up to three alternate handlers, with Shift,
 Ctrl and Alt in mask bits 5, 6 and 7. A matching modifier combination
 takes priority for the requested movement or left/right button events.
 Use a null address to remove a mask or a zero mask to remove by address.
+
+## Serial options
+
+Select a BIOS port with `/C1` through `/C4`, optionally adding `/IRQ3`
+through `/IRQ7`. Use a dedicated, masked interrupt line. Avoid IRQ6
+on systems with a floppy controller. The driver refuses an unmasked IRQ.
+`/MS` selects Microsoft serial framing and `/LOGI` forces the MouseMan
+three-button extension. `/MSC` selects Mouse Systems or compatible Genius
+five-byte data (1200 8N2). This explicit selection assumes a passive mouse
+on the selected port and does not require an identification byte.
