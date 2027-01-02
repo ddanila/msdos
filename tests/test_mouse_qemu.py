@@ -124,8 +124,8 @@ class Machine:
         self.serial.sendall(struct.pack('<c3H', b'W', segment, offset, word))
         assert self.take(1) == b'W'
 
-    def pixels(self, x, y, page=0, fill=None):
-        self.serial.sendall(struct.pack('<cBBHHB', b'G', 13 if fill is None else 12, page, x, y, fill or 0))
+    def pixels(self, x, y, fill=None):
+        self.serial.sendall(struct.pack('<cBBHHB', b'G', 13 if fill is None else 12, 0, x, y, fill or 0))
         result = self.take(400) if fill is None else None
         assert self.take(1) == b'G'
         return result
@@ -233,7 +233,59 @@ def check_hardware(machine, kind, irq):
     machine.wait(machine.status, (0, 360, 96))
 
 
-def check_registers(m):
+def check_cursor_lifetime(m):
+    # Both hardware drivers must move the shape and erase it on disable.
+    m.call(0x10, 0x13)
+    m.mouse(0)
+    m.mouse(4, cx=0, dx=0)
+    m.mouse(1)
+    assert m.memory(0xa000, 641, 1) == b'\xff'
+    m.send(x=40)
+    m.wait(m.status, (0, 40, 0))
+    assert m.memory(0xa000, 641, 1) == b'\0'
+    assert m.memory(0xa000, 661, 1) == b'\xff'
+    m.mouse(0x1f)
+    assert m.memory(0xa000, 661, 1) == b'\0'
+    m.mouse(0x20)
+    m.call(0x10, 3)
+    m.mouse(0)
+
+
+def check_cursor_state(m):
+    for mode, colour in ((4, 3), (0x12, 15), (0x13, 255)):
+        m.call(0x10, mode)
+        m.mouse(0)
+        m.mouse(4, cx=0, dx=0)
+        m.mouse(1)
+        # Replacing a visible shape must copy both masks. The probe's
+        # storage is reused immediately after calling function 09h.
+        for i in range(32):
+            m.poke(m.segment, 0x1000+2*i, 0 if i < 16 else 0xffff)
+        m.mouse(9, -1, -1, 0x1000, es=m.segment)
+        m.poke(m.segment, 0x1020, 0)
+        m.mouse(0x16, dx=0, es=0x7000)
+        m.mouse(0)
+        m.mouse(0x17, dx=0, es=0x7000)
+        assert m.pixels(0, 0)[20:23] == bytes([0, colour, colour])
+        m.mouse(0x10, cx=0, dx=0, si=8, di=8)
+        assert m.pixels(0, 0) == bytes(400)
+        m.mouse(1)
+        # Change only a single colour bit under the cursor.
+        m.call(0x10, 0x0c00 | (colour >> 1), cx=2, dx=1)
+        m.mouse(2)
+        expected = bytearray(400)
+        expected[22] = colour >> 1
+        assert m.pixels(0, 0) == expected, mode
+        m.mouse(2)
+        m.mouse(1)
+        assert m.pixels(0, 0) == expected
+        m.mouse(1)
+        m.call(0x10, 3)
+        m.mouse(2)
+        assert m.cell(0, 0) == 0x0720
+
+
+def check_registers(m, shadow=False):
     def port(address, value=0xffff):
         m.serial.sendall(struct.pack('<cHH', b'V', address, value))
         return m.take(1)[0]
@@ -245,27 +297,31 @@ def check_registers(m):
                  (0x3ce, 4, 2), (0x3ce, 5, 10), (0x3ce, 8, 0xa5)]
     for address, index, value in registers:
         port(address, index)
-        assert port(address+1, value) == value
+        if shadow:
+            m.call(0x10, 0xf100, bx=(value << 8) | index, dx=8 if address == 0x3c4 else 16)
+        else:
+            assert port(address+1, value) == value
     port(0x3c4, 1)
     port(0x3ce, 7)
     m.mouse(1)
     m.mouse(4, cx=91, dx=65)
     m.mouse(2)
-    assert (port(0x3c4), port(0x3ce)) == (1, 7)
+    if not shadow:
+        assert (port(0x3c4), port(0x3ce)) == (1, 7)
     for address, index, value in registers:
         port(address, index)
         assert port(address+1) == value, (address, index)
     m.call(0x10, 3)
 
 
-def check_graphics(m, mode, width, height, colour, page=0):
+def check_graphics(m, mode, width, height, colour):
     m.call(0x10, mode)
     m.mouse(0)
-    m.mouse(0x1D, page)
     scale = 640 // width
     # Deliberately asymmetric masks exercise all four operations and bit order.
     masks = [(0xCCCC, 0x5555 ^ (1 << row)) for row in range(16)]
-    for i, word in enumerate(sum(zip(*masks), ())):
+    screen_rows, cursor_rows = zip(*masks)
+    for i, word in enumerate(screen_rows + cursor_rows):
         m.poke(m.segment, 0x1000 + 2*i, word)
     for x, y, hx, hy in [(37, 39, 3, 2), (0, 0, 7, 9), (width-1, 0, 4, 5),
                          (0, height-1, 5, 6), (width-1, height-1, 7, 8), (31, 31, -2, -2)]:
@@ -273,8 +329,8 @@ def check_graphics(m, mode, width, height, colour, page=0):
         a, b = max(0, min(u-2, width-20)), max(0, min(v-2, height-20))
         m.mouse(9, hx, hy, 0x1000, es=m.segment)
         m.mouse(4, cx=x*scale, dx=y)
-        m.pixels(a, b, page, colour & 127)
-        before = m.pixels(a, b, page)
+        m.pixels(a, b, fill=colour & 127)
+        before = m.pixels(a, b)
         expected = bytearray(before)
         for i, old in enumerate(before):
             col, row = a + i%20 - u, b + i//20 - v
@@ -283,11 +339,13 @@ def check_graphics(m, mode, width, height, colour, page=0):
                 bit = 0x8000 >> col
                 expected[i] = (old if screen & bit else 0) ^ (colour if cursor & bit else 0)
         m.mouse(1)
-        actual = m.pixels(a, b, page)
-        assert actual == expected, (mode, x, y, next((i, c, expected[i]) for i, c in enumerate(actual) if c != expected[i]))
+        actual = m.pixels(a, b)
+        if actual != expected:
+            i = next(i for i, c in enumerate(actual) if c != expected[i])
+            raise AssertionError((mode, x, y, i, actual[i], expected[i]))
         m.mouse(4, cx=(x+1)*scale, dx=y+1)
         m.mouse(2)
-        assert m.pixels(a, b, page) == before, (mode, x, y, 'restore')
+        assert m.pixels(a, b) == before, (mode, x, y, 'restore')
     m.mouse(0)
     m.call(0x10, 3)
 
@@ -390,6 +448,7 @@ def check_functions(machine):
     assert (machine.cell(40, 12), machine.cell(40, 12, page=0x1000)) == (0x0720, 0x7020)
     machine.mouse(0)
 
+    check_cursor_state(machine)
     check_registers(machine)
     # SeaBIOS pixel services ignore BH on some adapters. Read plane 0
     # directly and verify the cursor never touches the other page.
@@ -404,8 +463,9 @@ def check_functions(machine):
     assert machine.memory(0xa000, 80, 1) == b'@'
     assert machine.memory(0xa000, 0x2000+80, 1) == b'\0'
     machine.mouse(2)
-    for mode, height in ((13, 200), (14, 200), (15, 350), (16, 350), (17, 480), (18, 480)):
-        check_graphics(machine, mode, 320 if mode == 13 else 640, height, 15)
+    for mode, height in ((0x0d, 200), (0x0e, 200), (0x0f, 350),
+                         (0x10, 350), (0x11, 480), (0x12, 480)):
+        check_graphics(machine, mode, 320 if mode == 0x0d else 640, height, 15)
     check_graphics(machine, 0x13, 320, 200, 255)
     for mode in (4, 5, 6):
         check_graphics(machine, mode, 640 if mode == 6 else 320, 200, 1 if mode == 6 else 3)
@@ -470,6 +530,7 @@ def session(work, name, options, arguments, found, kind, irq, functions):
         text = machine.probe()
         assert found in text and 'FAILED' not in text, text
         check_hardware(machine, kind, irq)
+        check_cursor_lifetime(machine)
         if functions:
             check_functions(machine)
         machine.quit()
@@ -498,6 +559,7 @@ def session(work, name, options, arguments, found, kind, irq, functions):
         line = re.search(r'^ *MOUSE +(.*)$', text, re.M)
         assert line, text
         total, conventional, upper = [int(size) for size in line[1].split()]
+        assert total <= 6144, total
         assert conventional == 0 and upper == total, 'LH did not use upper memory: ' + text
         assert 'Mouse driver removed' in text, text
     return '%s: movement, buttons, event handler, second copy, removal, upper memory (%s bytes)' % (name, total)
@@ -564,6 +626,48 @@ retf 2
 .pass: jmp far [cs:old]
 old: dd 0
 """
+
+
+# Advertise an EGA instead of a VGA. EGA.SYS still handles the RIL
+# calls and QEMU lets the probe inspect the actual hardware afterwards.
+EGA_BIOS = """org 100h
+mov ax, 3510h
+int 21h
+mov [old], bx
+mov [old+2], es
+mov dx, service
+mov ax, 2510h
+int 21h
+mov dx, 20h
+mov ax, 3100h
+int 21h
+service:
+cmp ax, 1A00h
+je .done
+cmp ah, 12h
+jne .pass
+cmp bl, 10h
+jne .pass
+mov bx, 3
+.done: iret
+.pass: jmp far [cs:old]
+old: dd 0
+"""
+
+
+def ega_shadow(work):
+    (work / 'ega.asm').write_text(EGA_BIOS)
+    subprocess.run(['nasm', '-f', 'bin', '-o', work / 'ega.com', work / 'ega.asm'], check=True)
+    with Machine(work / 'shadow', ['MASKVGA', 'MOUSE /Z', 'PROBE'],
+                 config=b'DEVICE=A:\\EGA.SYS\r\n',
+                 files={'MASKVGA.COM': (work / 'ega.com').read_bytes()}) as m:
+        assert 'installed for a PS/2 mouse' in m.probe()
+        assert m.call(0x2f, 0xbc00)[1] == 0x5456
+        check_registers(m, shadow=True)
+        check_graphics(m, 0x10, 640, 350, 15)
+        m.quit()
+        m.until(b'THE-END')
+    return 'EGA.SYS register shadow and planar cursor'
 
 
 def bad_start(work):
@@ -668,6 +772,7 @@ def main():
                 pool.submit(noisy_mouse, work),
                 pool.submit(other_driver, work),
                 pool.submit(bad_start, work),
+                pool.submit(ega_shadow, work),
                 pool.submit(no_mouse, work)]
         failures = [job.exception() for job in jobs if job.exception()]
         for job in jobs:

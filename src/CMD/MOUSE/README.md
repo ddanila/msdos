@@ -10,21 +10,63 @@ the DOS mouse drivers with open source that we found are all under the GPL.
 
 Without a switch it looks for a PS/2 mouse (through the BIOS, INT 15h/C2h),
 then for a serial mouse on COM1 and COM2. `/Z` uses only PS/2, `/C1` and `/C2`
-only that port. `OFF` removes the driver. It keeps about 2.5 KB; `LH MOUSE`
+only that port. `OFF` removes the driver. It keeps 4,528 bytes; `LH MOUSE`
 puts that into upper memory.
 
 Looking for a serial mouse sends a reset to COM1 and COM2. If something else
 is connected there, name the right mouse with a switch.
 
-## What is missing
+## Graphics cursor
 
-- In graphics modes the position, the buttons and the events work, but no
-  cursor is drawn. Programs that draw their own cursor are fine.
+After a reset the arrow is hidden. Use INT 33h function 01h to show it
+and 02h to hide it. Programs drawing their own pointer can leave it hidden.
+The driver draws in these standard BIOS modes.
+
+| Adapter | Modes (hex) | Pixels |
+| --- | --- | --- |
+| CGA | 04, 05, 06 | 320×200 or 640×200 |
+| EGA | 0D, 0E, 0F, 10 | 320×200, 640×200 or 640×350 |
+| VGA | 11, 12, 13 | 640×480 or 320×200 |
+
+In 320-pixel modes, mouse X positions still run from 0 to 638 in steps
+of two. Cursor masks and hotspots always use physical pixels. Function
+09h takes a signed hotspot in BX and CX (−16 through 16) and copies
+32 words from ES:DX. The first 16 words are screen AND masks, followed
+by 16 cursor XOR masks. Bit 15 is the left edge. Each bit applies to
+all colour bits of the pixel. Function 15h reports the size to allocate
+for 16h and 17h, including the shape and hotspot.
+
+Hide the pointer before repainting underneath it. When erasing, the
+driver preserves pixels that differ from the ones it drew. It cannot
+tell if a program wrote the same colour. Use function 1Dh to select
+a drawing page on adapters with multiple graphics pages.
+
+Use standard BIOS memory layouts. On VGA, the driver saves and restores
+the sequencer and graphics controller registers it changes. On EGA, use
+EGA.SYS and its register interface for custom register settings. Without
+it the driver restores BIOS defaults. Direct writes to write-only EGA
+registers cannot be tracked. Hide the pointer during operations that rely
+on video latches, and before changing the layout directly (e.g. Mode X).
+There is no renderer for Hercules or extended VESA modes.
+
+## What is missing
 - The mouse does not get faster with speed: functions 13h and 1Ah only store
   their values. Function 0Fh does set the ratio.
 - Functions 0Dh and 0Eh (light pen), 18h and 19h (alternate event handlers)
   do nothing.
 - USB mice need a BIOS that shows them as PS/2 mice.
 
-It has been tested in QEMU only, not yet with a real mouse:
-`make test-mouse-qemu`.
+## Tests
+
+Run `make test-mouse-qemu` for PS/2, serial, graphics, register and
+residency checks. The graphics tests compare BIOS pixel reads with
+independently computed images. The EGA.SYS test masks VGA detection
+on QEMU to exercise the register interface.
+
+For an editor smoke test, build DWED with its test probes, then run
+
+    python3 tests/test_dwed_qemu.py --project-mouse --case mouse-edit-menu-low --case mouse-edit-drag-high --case mouse-edit-dialog-cancel-low
+
+The driver has also passed serial mouse installation and arrow show/hide
+checks on an emulated IBM AT in 86Box with CGA and VGA. Physical mice
+and original EGA hardware remain untested.

@@ -31,7 +31,11 @@ parser.add_argument("--launcher", type=Path, help="override the source-built lau
 parser.add_argument(
     "--case", action="append", help="run only the named case (repeatable)"
 )
-parser.add_argument(
+mouse_options = parser.add_mutually_exclusive_group()
+mouse_options.add_argument(
+    "--project-mouse", action="store_true", help="run mouse cases with the source-built MOUSE.COM"
+)
+mouse_options.add_argument(
     "--mouse-driver",
     type=Path,
     help="enable real CuteMouse cases with the pinned fixture",
@@ -315,6 +319,7 @@ cases += SAVE_CUT_CASES
 cases += RECOVERY_CASES
 if args.mouse_driver:
     validate_driver(args.mouse_driver)
+if args.mouse_driver or args.project_mouse:
     cases += MOUSE_CASES
 if args.case:
     unknown = set(args.case) - {case[0] for case in cases}
@@ -640,7 +645,9 @@ for name, mode, original, edit in cases:
         put(floppy, "MONO.COM", (d / "MONO.COM").read_bytes())
         probe_command += "A:\\MONO.COM\r\n"
     if mouse:
-        put(floppy, "CTMOUSE.EXE", args.mouse_driver.read_bytes())
+        driver = "MOUSE.COM" if args.project_mouse else "CTMOUSE.EXE"
+        binary = (ROOT / "src/CMD/MOUSE/MOUSE.COM" if args.project_mouse else args.mouse_driver).read_bytes()
+        put(floppy, driver, binary)
         run(
             [
                 "nasm",
@@ -652,7 +659,9 @@ for name, mode, original, edit in cases:
             ]
         )
         put(floppy, "MTRACE.COM", (d / "MTRACE.COM").read_bytes())
-        probe_command += "A:\\CTMOUSE.EXE\r\nA:\\MTRACE.COM\r\n"
+        if args.project_mouse:
+            driver += " /Z"
+        probe_command += f"A:\\{driver}\r\nA:\\MTRACE.COM\r\n"
     if name.startswith("save-error-"):
         fault = SAVE_LIFECYCLE_FAULTS.get(name, 1 if "-close-" in name else 2)
         run(
@@ -892,6 +901,7 @@ for name, mode, original, edit in cases:
             row.update(exercise_save_error(q, process, d, spec, original, name))
         elif mouse:
             row.update(exercise_mouse(q, process, d, spec, original, name))
+            row["mouse_driver_sha256"] = hashlib.sha256(binary).hexdigest()
         elif monochrome:
             row.update(exercise_mono(q, process, d, spec, original, name))
         elif name.startswith("tab-edit-"):

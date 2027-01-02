@@ -1,4 +1,4 @@
-"""Real CuteMouse/PS2 menus, dialogs and clipboard with passive INT 33h telemetry."""
+"""Real PS/2 menus, dialogs and clipboard with passive INT 33h telemetry."""
 
 import hashlib
 import struct
@@ -251,7 +251,6 @@ def exercise(q, process, directory, spec, original, name):
         "completed": True,
         "exact_match": True,
         "backup_matches_expected": True,
-        "mouse_driver_sha256": DRIVER_SHA256,
         "mouse_positions": moves,
         "button_attributes": focus_attributes,
     }
