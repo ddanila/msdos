@@ -5,6 +5,8 @@ import argparse
 import json
 from pathlib import Path
 
+from suite import suite
+
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "tests/dos_interrupt_coverage.json"
@@ -45,9 +47,7 @@ def main():
             f"stale={sorted(actual - EXPECTED)}"
         )
 
-    workflow = (ROOT / ".github/workflows/ci.yml").read_text()
-    makefile = (ROOT / "Makefile").read_text()
-    ci_corpus = workflow + "\n" + makefile
+    scripts = suite()
     counts = {level: 0 for level in LEVELS}
     for vector, item in surfaces.items():
         level = item.get("level")
@@ -63,8 +63,8 @@ def main():
                 raise AssertionError(f"INT {vector}h: missing evidence file {relative}")
         runnable = [path for path in evidence if path.endswith(".sh")]
         if level == "contract" and vector != "21":
-            if not runnable or not any(path in ci_corpus for path in runnable):
-                raise AssertionError(f"INT {vector}h: contract evidence is not wired into CI")
+            if not runnable or not any(path in scripts for path in runnable):
+                raise AssertionError(f"INT {vector}h: contract evidence is not in `make test`")
         counts[level] += 1
 
     for vector, item in excluded.items():

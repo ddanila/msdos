@@ -106,10 +106,14 @@ def main():
         for field in ("FREE_PARAS", "EMS_FREE", "EMS_TOTAL", "ROM_HASH"):
             captures = re.findall(rb"UMB_SUBPAGE_" + field.encode() + rb"=([0-9A-F]{4})", log)
             assert len(captures) == 2 * boots, (name, field, captures)
-            if args.warm_reset:
+            # After a reset, QEMU 8.2 can start with another byte at C9840 in its video
+            # BIOS, before DOS loads and also without EMM386. So compare the hash within
+            # each boot here, and with the coarse one below.
+            if args.warm_reset and field != "ROM_HASH":
                 assert captures[:2] == captures[2:], (name, field, captures)
             if field != "FREE_PARAS":
-                assert captures[0] == captures[1], (name, field, captures)
+                for boot in range(0, 2 * boots, 2):
+                    assert captures[boot] == captures[boot + 1], (name, field, captures)
             values[field] = tuple(int(value, 16) for value in captures)
         # The first free block: in the added page CBxx, or in the one after it.
         assert re.findall(rb"UMB_READ_TARGET=(..)..\r", log) == [b"CB" if mapped else b"CC"] * boots, (name, log)

@@ -44,7 +44,7 @@ def main():
     shutil.copyfile(ROOT / "tests/emm_xms_owner_masm.asm", work / "probe.asm")
     run(ROOT / "bin/jwasm-masm", "-DNOHIMEM -I.", "probe.asm,probe.obj;", cwd=work)
     run(ROOT / "bin/wlink", "probe.obj,probe.exe,probe.map;", cwd=work)
-    run(ROOT / "bin/exe2bin", "probe.exe", "probe.com", cwd=work)
+    run(ROOT / "bin/exe2bin", "PROBE.EXE", "probe.com", cwd=work)
     run("nasm", "-f", "bin", ROOT / "tests/qemu_exit.asm", "-o", work / "qexit.com")
     image = work / "boot.img"
     shutil.copyfile(args.image, image)

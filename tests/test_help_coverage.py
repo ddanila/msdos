@@ -6,6 +6,8 @@ import json
 import re
 from pathlib import Path
 
+from suite import suite
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -98,9 +100,9 @@ def main():
             f"stale={sorted(set(excluded)-shipped)}"
         )
 
-    ci_corpus = (ROOT / "Makefile").read_text() + (ROOT / ".github/workflows/ci.yml").read_text()
-    if "tests/run_tests.sh" not in ci_corpus:
-        raise AssertionError("the /? behavior corpus is not wired into CI")
+    scripts = suite()
+    if "tests/run_tests.sh" not in scripts:
+        raise AssertionError("the /? behavior corpus is not in `make test`")
     for program, item in excluded.items():
         source = ROOT / item["source"]
         if not source.is_file() or item["marker"] not in source.read_text(encoding="latin-1"):
@@ -110,8 +112,8 @@ def main():
         for relative in item["evidence"]:
             if not (ROOT / relative).is_file():
                 raise AssertionError(f"{program}: missing evidence {relative}")
-            if relative.endswith(".sh") and relative not in ci_corpus:
-                raise AssertionError(f"{program}: evidence is not wired into CI")
+            if relative.endswith(".sh") and relative not in scripts:
+                raise AssertionError(f"{program}: evidence is not in `make test`")
 
     print(f"Shipped executable help surfaces: {len(shipped)}")
     print(f"  /? behavior tested: {len(tested)}")

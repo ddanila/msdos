@@ -6,6 +6,8 @@ import json
 import re
 from pathlib import Path
 
+from suite import suite
+
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "tests/runtime_coverage.json"
@@ -68,7 +70,7 @@ def select_modes(source_text):
     }
 
 
-def validate_items(items, expected, category, ci_corpus):
+def validate_items(items, expected, category, scripts):
     declared = set(items)
     missing = expected - declared
     extra = declared - expected
@@ -99,9 +101,9 @@ def validate_items(items, expected, category, ci_corpus):
                 )
         if level == "contract":
             runnable = [relative for relative in evidence if relative.endswith((".sh", ".py"))]
-            if not runnable or not any(path in ci_corpus for path in runnable):
+            if not runnable or not any(path in scripts for path in runnable):
                 raise AssertionError(
-                    f"{category}/{name}: contract evidence is not wired into CI"
+                    f"{category}/{name}: contract evidence is not in `make test`"
                 )
 
 
@@ -136,8 +138,7 @@ def main():
         raise AssertionError("unsupported runtime coverage manifest schema")
 
     make_text = (ROOT / "Makefile").read_text()
-    workflow_text = (ROOT / ".github/workflows/ci.yml").read_text()
-    ci_corpus = make_text + "\n" + workflow_text
+    scripts = suite()
     runtime = manifest["runtime_components"]
     modes = manifest["select_modes"]
     directives = manifest["config_directives"]
@@ -146,7 +147,7 @@ def main():
         runtime,
         shipped_runtime_components(make_text),
         "runtime component",
-        ci_corpus,
+        scripts,
     )
     validate_items(
         modes,
@@ -156,7 +157,7 @@ def main():
             )
         ),
         "SELECT.EXE mode",
-        ci_corpus,
+        scripts,
     )
     validate_items(
         directives,
@@ -166,7 +167,7 @@ def main():
             + (ROOT / "src/BIOS/SYSMENU.ASM").read_text(encoding="latin-1")
         ),
         "CONFIG.SYS directive",
-        ci_corpus,
+        scripts,
     )
 
     incomplete = summarize("Shipped runtime components", runtime)

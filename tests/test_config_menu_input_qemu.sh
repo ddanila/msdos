@@ -62,10 +62,31 @@ done
     exit 1
 }
 
+# Send lines to the QEMU monitor and wait until it has run them.
+monitor() {
+    python3 - "$MONITOR" "$@" <<'PY'
+import socket
+import sys
+
+with socket.socket(socket.AF_UNIX) as connection:
+    connection.settimeout(5)
+    connection.connect(sys.argv[1])
+    for command in [None] + sys.argv[2:]:
+        if command:
+            connection.sendall(command.encode() + b"\n")
+        reply = b""
+        while not reply.endswith(b"(qemu) "):
+            data = connection.recv(4096)
+            if not data:
+                sys.exit("the QEMU monitor closed")
+            reply += data
+PY
+}
+
 # Wait for the menu with its blue background, try an invalid key, choose item 1.
 menu_is_blue() {
     rm -f "$SCREEN"
-    printf 'screendump %s\n' "$SCREEN" | nc -w 1 -U "$MONITOR" >/dev/null
+    monitor "screendump $SCREEN" || return 1
     [[ -s "$SCREEN" ]] || return 1
     local header red green blue
     header=$(head -n 3 "$SCREEN" | wc -c | tr -d ' ')
@@ -84,7 +105,7 @@ done
     echo 'FAIL: MENUCOLOR did not produce a blue screen background' >&2
     exit 1
 }
-printf 'sendkey x\nsendkey 1\n' | nc -w 1 -U "$MONITOR" >/dev/null
+monitor 'sendkey x' 'sendkey 1'
 
 for _ in $(seq 1 100); do
     if grep -Fq 'CONFIG_MENU_INPUT=one/ONE' "$LOG" 2>/dev/null; then

@@ -1,4 +1,4 @@
-include		version.inc
+include		VERSION.INC
 
 SysInitVars STRUC
 SYSI_DPB	    DD	    ?		; DPB chain

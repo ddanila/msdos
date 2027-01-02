@@ -54,7 +54,8 @@ make deploy
 
 [CI](.github/workflows/ci.yml) runs `make test-fast` for pushes to `master`
 and pull requests, excluding Markdown-only changes. Run `make test` locally
-or start the workflow manually for the full suite.
+or start the workflow manually for the full suite, which CI splits into the
+groups of tests in the Makefile.
 
 See [tests/COVERAGE.md](tests/COVERAGE.md) for test scope and
 [EMULATION.md](EMULATION.md) for additional emulator gates.
