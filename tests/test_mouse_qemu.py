@@ -684,6 +684,24 @@ def ega_shadow(work):
     return 'EGA.SYS register shadow and planar cursor'
 
 
+def placement(work):
+    lines = ['PROBE', 'MOUSE /Z', 'MOUSE /STATUS', 'PROBE', 'MOUSE OFF',
+             'MOUSE /E /Z', 'MOUSE /STATUS', 'PROBE', 'MOUSE OFF']
+    with Machine(work / 'placement', lines, config=UPPER) as m:
+        m.probe()
+        def strategy():
+            return m.call(0x21, 0x5800)[0], m.call(0x21, 0x5802)[0] & 255
+        before = strategy()
+        for where in ('upper', 'conventional'):
+            m.quit()
+            text = m.probe()
+            assert 'bytes ' + where in text, text
+            assert strategy() == before
+        m.quit()
+        m.until(b'THE-END')
+    return 'automatic UMB placement, conventional override and allocation policy'
+
+
 def settings(work):
     lines = ['MOUSE /Z /Q /S75 /V25 /P2 /L', 'PROBE', 'MOUSE /P3 /RIGHT /H50',
              'MOUSE /STATUS', 'MOUSE /S10 /P4', 'PROBE', 'MOUSE /RESET', 'MOUSE /STATUS', 'PROBE', 'MOUSE OFF']
@@ -807,6 +825,7 @@ def main():
                 pool.submit(reboot, work, 'COM2 reboot', 'MOUSE /C2', com2),
                 pool.submit(noisy_mouse, work),
                 pool.submit(other_driver, work),
+                pool.submit(placement, work),
                 pool.submit(settings, work),
                 pool.submit(bad_start, work),
                 pool.submit(ega_shadow, work),

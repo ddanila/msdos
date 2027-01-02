@@ -132,6 +132,7 @@ status_interface:
 report_hand:
         call    print_string
         mov     ax,es:paragraphs
+        inc     ax                      ; MEM /C includes the MCB
         mov     cl,4
         shl     ax,cl
         call    decimal

@@ -10,7 +10,7 @@ the DOS mouse drivers with open source that we found are all under the GPL.
 
 Without a switch it looks for a PS/2 mouse (through the BIOS, INT 15h/C2h),
 then for a serial mouse on COM1 and COM2. `/Z` uses only PS/2, `/C1` and `/C2`
-only that port. `OFF` removes the driver. It keeps 4,832 bytes; `LH MOUSE`
+only that port. `OFF` removes the driver. It keeps 4,832 bytes including the DOS memory block header; `LH MOUSE`
 puts that into upper memory.
 
 Looking for a serial mouse sends a reset to COM1 and COM2. If something else
@@ -84,3 +84,10 @@ buttons and `/RIGHT` restores them. These options work at installation or
 while resident. `/STATUS` reports current settings. `/RESET` resets the
 driver to installation settings. `/Q` suppresses installation and removal
 messages. A bare second invocation still refuses to install twice.
+
+## Upper memory
+
+When DOS provides UMBs, the installer tries to run an upper-memory copy
+before touching the hardware. This requires enough room for the installer
+and its environment. Otherwise it stays low. Use `MOUSE /E` from conventional
+memory to suppress this step. Explicit `LH MOUSE` placement takes precedence.

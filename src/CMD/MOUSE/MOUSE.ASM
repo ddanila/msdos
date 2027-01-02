@@ -1146,6 +1146,7 @@ old_line        db 0
 old_control     db 0
 old_enable      db 0
 
+        include LOAD.INC
         include OPTIONS.INC
 
 install:
@@ -1221,6 +1222,12 @@ right_option:
         mov     requested+3,al
         jmp     changed_option
 not_hand:
+        cmp     al,'e'
+        jne     not_low
+        mov     force_low,1
+        mov     install_only,1
+        jmp     next_argument
+not_low:
         cmp     al,'-'
         je      command_option
         cmp     al,'s'
@@ -1300,6 +1307,13 @@ new_driver:
         mov     dx,offset absent_text
         cmp     operation,0
         jne     fail
+        mov     sp,offset local_stack
+        push    cs
+        pop     es
+        mov     bx,(offset local_stack-offset start+100h+15)/16
+        mov     ah,4Ah
+        int     21h
+        call    place_driver
         push    cs
         pop     es
         call    apply_settings
@@ -1493,8 +1507,7 @@ can_stop:
         int     21h
 vectors_back:
         pop     ds
-        mov     ah,49h
-        int     21h
+        call    free_driver
         cmp     quiet,0
         jne     success
         mov     dx,offset off_text
@@ -1706,6 +1719,7 @@ words           db '/?',0,'?'            ; each with its value
                 db '/C1',0,1
                 db '/C2',0,2
                 db '/S',0,'S','/H',0,'H','/V',0,'V','/P',0,'P'
+                db '/E',0,'e'
                 db '/L',0,'l','/RIGHT',0,'r','/Q',0,'q'
                 db '/STATUS',0,'s','/RESET',0,'d'
                 db 'OFF',0,'-'
@@ -1724,11 +1738,14 @@ help_text       db 'Installs the mouse driver.',13,10,13,10
                 db '      [/S5-100 /H5-100 /V5-100 /P0-3 /L /RIGHT /Q]',13,10
                 db 'MOUSE /STATUS | /RESET | OFF',13,10
                 db '  /S both axes, /H horizontal, /V vertical, /P acceleration',13,10
+                db '  /E stay in conventional memory',13,10
                 db '  /L left-handed, /RIGHT normal buttons, /Q quiet',13,10
                 db '  /Z       Use only a PS/2 mouse.',13,10
                 db '  /C1 /C2  Use only a serial mouse on COM1 or COM2.',13,10
                 db '  OFF      Remove the driver from memory.',13,10,13,10
                 db 'Without a switch, looks for a PS/2 mouse, then on COM1 and COM2.',13,10,'$'
 
+        db      1024 dup (?)
+local_stack label byte
 CODE ENDS
         END     start
