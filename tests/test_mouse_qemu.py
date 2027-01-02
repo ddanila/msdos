@@ -684,6 +684,28 @@ def ega_shadow(work):
     return 'EGA.SYS register shadow and planar cursor'
 
 
+def settings(work):
+    lines = ['MOUSE /Z /Q /S75 /V25 /P2 /L', 'PROBE', 'MOUSE /P3 /RIGHT /H50',
+             'MOUSE /STATUS', 'MOUSE /S10 /P4', 'PROBE', 'MOUSE /RESET', 'MOUSE /STATUS', 'PROBE', 'MOUSE OFF']
+    with Machine(work / 'settings', lines) as m:
+        assert 'installed' not in m.probe()
+        assert m.mouse(0x1b)[1:3] == (75, 25)
+        m.send(x=32, press=LEFT)
+        m.wait(m.status, (RIGHT, 416, 96))
+        m.send(release=LEFT)
+        m.wait(m.status, (0, 416, 96))
+        m.quit()
+        text = m.probe()
+        assert '50/25  Profile: 3  Right-handed' in text and 'Invalid parameter' in text, text
+        m.send(x=16)
+        m.wait(m.status, (0, 464, 96))
+        m.quit()
+        assert '75/25  Profile: 2  Left-handed' in m.probe()
+        m.quit()
+        m.until(b'THE-END')
+    return 'runtime settings, acceleration, button swap and reset'
+
+
 def bad_start(work):
     (work / 'bad.asm').write_text(BAD_START)
     subprocess.run(['nasm', '-f', 'bin', '-o', work / 'bad.com', work / 'bad.asm'], check=True)
@@ -785,6 +807,7 @@ def main():
                 pool.submit(reboot, work, 'COM2 reboot', 'MOUSE /C2', com2),
                 pool.submit(noisy_mouse, work),
                 pool.submit(other_driver, work),
+                pool.submit(settings, work),
                 pool.submit(bad_start, work),
                 pool.submit(ega_shadow, work),
                 pool.submit(no_mouse, work)]

@@ -39,6 +39,7 @@ xor_mask        dw 7700h
 page_number     dw 0
 handler_mask    dw 0
 handler         dd 0
+left_hand       db 0
 excluded        db 0                    ; hide the cursor in this rectangle
 exclude_x1      dw 0
 exclude_y1      dw 0
@@ -56,6 +57,10 @@ shape           dw 32 dup (0)
 STATE_SIZE      EQU $-state
 
 defaults        dw 50,50,0
+initial_hand    db 0
+startup         db 7 dup (0)
+physical        db 0
+paragraphs      dw 0
 buttons         db 0
 button_count    dw 2
 drawn           db 0                    ; the cursor is in the cell drawn_at
@@ -133,7 +138,8 @@ other:  cmp     ax,PRIVATE
         call    erase
         mov     visible,-1
         call    hardware_off
-answer: xchg    bl,bh
+answer: mov     _DX,4D02h
+        xchg    bl,bh
         mov     _BX,bx
         mov     _ES,cs
 leave33:
@@ -154,6 +160,9 @@ reset:  call    erase
         call    geometry
         push    cs
         pop     es
+        xor     ax,ax
+        mov     al,initial_hand
+        mov     left_hand,al
         xor     ax,ax
         mov     hot_x,ax
         mov     hot_y,ax
@@ -789,6 +798,16 @@ int19   endp
 event:  push    bp
         cld
         xor     bp,bp                   ; what happened, as for function 0Ch
+        mov     physical,al
+        cmp     left_hand,0
+        je      mapped
+        mov     ah,al
+        and     ah,3
+        jz      mapped
+        cmp     ah,3
+        je      mapped
+        xor     al,3
+mapped:
         mov     ah,buttons
         mov     buttons,al
         push    ax
@@ -869,10 +888,6 @@ sum_fits:
 
         include MOTION.INC
 
-eight:  shl     ax,1
-        shl     ax,1
-        shl     ax,1
-        ret
 
 ; The BIOS calls this with the status, X, Y and Z on the stack.
 ps2     proc far
@@ -985,7 +1000,7 @@ store:  mov     packet[bx],al
         or      al,dl
         cbw
         mov     dx,ax
-        mov     al,buttons
+        mov     al,physical
         and     al,4
         test    packet,20h
         jz      left_up
@@ -998,7 +1013,7 @@ right_up:
         call    event
         jmp     next_byte
 fourth: mov     packet_length,0
-        mov     ah,buttons
+        mov     ah,physical
         and     ah,3
         test    al,20h
         mov     al,ah
@@ -1025,6 +1040,7 @@ serial  endp
 ; Start and stop the mouse. CF is set when a PS/2 mouse does not answer.
 hardware_on:
         mov     buttons,0
+        mov     physical,0
         cmp     serial_port,0
         jne     serial_on
         push    cs
@@ -1130,6 +1146,8 @@ old_line        db 0
 old_control     db 0
 old_enable      db 0
 
+        include OPTIONS.INC
+
 install:
         cld
         mov     si,81h
@@ -1162,6 +1180,15 @@ skip_word:
         jne     skip_word
         jmp     short not_this_word
 word_matches:
+        cmp     byte ptr [di],'H'
+        jb      match_end
+        cmp     byte ptr [di],'V'
+        ja      match_end
+        cmp     byte ptr [si],'0'
+        jb      match_end
+        cmp     byte ptr [si],'9'
+        jbe     number_option
+match_end:
         mov     al,[si]
         cmp     al,' '
         jbe     word_found
@@ -1176,12 +1203,39 @@ word_found:
         mov     al,[di]
         cmp     al,'?'
         je      help
-        cmp     al,'-'
-        je      want_off
-        mov     use_port,al
+        cmp     al,'q'
+        jne     not_quiet
+        mov     quiet,1
         jmp     next_argument
-want_off:
-        mov     turn_off,1
+not_quiet:
+        cmp     al,'l'
+        je      hand_option
+        cmp     al,'r'
+        jne     not_hand
+hand_option:
+        and     al,1                    ; l and r are both even
+        cmp     byte ptr [di],'l'
+        jne     right_option
+        inc     al
+right_option:
+        mov     requested+3,al
+        jmp     changed_option
+not_hand:
+        cmp     al,'-'
+        je      command_option
+        cmp     al,'s'
+        je      command_option
+        cmp     al,'d'
+        je      command_option
+        cmp     al,4
+        ja      bad_argument
+        mov     use_port,al
+        mov     install_only,1
+        jmp     next_argument
+command_option:
+        cmp     operation,0
+        jne     bad_argument
+        mov     operation,al
         jmp     next_argument
 bad_argument:
         mov     dx,offset bad_text
@@ -1193,13 +1247,67 @@ help:   mov     dx,offset help_text
         int     21h
 
 arguments_done:
+        cmp     operation,0
+        je      query_resident
+        mov     al,install_only
+        or      al,change
+        jnz     bad_argument
+query_resident:
         mov     bx,PRIVATE_FIND
+        xor     dx,dx
         call    resident
-        cmp     turn_off,0
-        jne     remove
-        mov     dx,offset already_text
         or      bx,bx
-        jnz     fail
+        jz      new_driver
+        cmp     dx,4D02h
+        jne     incompatible
+        mov     resident_seg,es
+        cmp     operation,'-'
+        je      remove
+        cmp     operation,'s'
+        jne     not_status
+        call    show_status
+        jmp     success
+not_status:
+        cmp     operation,'d'
+        jne     live
+        cli
+        push    ds
+        push    es
+        pop     ds
+        mov     si,offset startup
+        mov     di,offset defaults
+        mov     cx,7
+        rep     movsb
+        pop     ds
+        xor     ax,ax
+        int     33h
+        sti
+        jmp     success
+live:
+        mov     dx,offset already_text
+        cmp     install_only,0
+        jne     fail
+        cmp     change,0
+        je      fail
+        call    apply_settings
+success:
+        mov     ax,4C00h
+        int     21h
+incompatible:
+        mov     dx,offset other_text
+        jmp     fail
+new_driver:
+        mov     dx,offset absent_text
+        cmp     operation,0
+        jne     fail
+        push    cs
+        pop     es
+        call    apply_settings
+        mov     si,offset defaults
+        mov     di,offset startup
+        mov     cx,7
+        rep     movsb
+        mov     paragraphs,(offset resident_end-offset start+100h+15)/16
         mov     ax,3533h                ; function 00h of another driver
         int     21h
         mov     ax,es
@@ -1322,9 +1430,10 @@ found:  push    dx
         mov     ah,49h
         int     21h
         pop     dx
-        mov     ah,9
-        int     21h
-        mov     dx,(offset resident_end-offset start+100h+15)/16
+        cmp     quiet,0
+        jne     stay
+        call    print_string
+stay:   mov     dx,paragraphs
         mov     ax,3100h
         int     21h
 
@@ -1386,6 +1495,8 @@ vectors_back:
         pop     ds
         mov     ah,49h
         int     21h
+        cmp     quiet,0
+        jne     success
         mov     dx,offset off_text
         mov     ah,9
         int     21h
@@ -1594,6 +1705,9 @@ words           db '/?',0,'?'            ; each with its value
                 db '/Z',0,3             ; the values of use_port
                 db '/C1',0,1
                 db '/C2',0,2
+                db '/S',0,'S','/H',0,'H','/V',0,'V','/P',0,'P'
+                db '/L',0,'l','/RIGHT',0,'r','/Q',0,'q'
+                db '/STATUS',0,'s','/RESET',0,'d'
                 db 'OFF',0,'-'
                 db 0
 ps2_text        db 'Mouse driver installed for a PS/2 mouse',13,10,'$'
@@ -1607,7 +1721,10 @@ not_last_text   db 'Another program uses the mouse driver; it stays installed',1
 bad_text        db 'Invalid parameter. MOUSE /? shows the syntax.',13,10,'$'
 help_text       db 'Installs the mouse driver.',13,10,13,10
                 db 'MOUSE [/Z | /C1 | /C2]',13,10
-                db 'MOUSE OFF',13,10,13,10
+                db '      [/S5-100 /H5-100 /V5-100 /P0-3 /L /RIGHT /Q]',13,10
+                db 'MOUSE /STATUS | /RESET | OFF',13,10
+                db '  /S both axes, /H horizontal, /V vertical, /P acceleration',13,10
+                db '  /L left-handed, /RIGHT normal buttons, /Q quiet',13,10
                 db '  /Z       Use only a PS/2 mouse.',13,10
                 db '  /C1 /C2  Use only a serial mouse on COM1 or COM2.',13,10
                 db '  OFF      Remove the driver from memory.',13,10,13,10

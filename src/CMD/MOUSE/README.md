@@ -10,7 +10,7 @@ the DOS mouse drivers with open source that we found are all under the GPL.
 
 Without a switch it looks for a PS/2 mouse (through the BIOS, INT 15h/C2h),
 then for a serial mouse on COM1 and COM2. `/Z` uses only PS/2, `/C1` and `/C2`
-only that port. `OFF` removes the driver. It keeps 4,784 bytes; `LH MOUSE`
+only that port. `OFF` removes the driver. It keeps 4,832 bytes; `LH MOUSE`
 puts that into upper memory.
 
 Looking for a serial mouse sends a reset to COM1 and COM2. If something else
@@ -76,3 +76,11 @@ sets independent sensitivities (1 through 100) and the double-speed
 threshold. Function 13h sets only the threshold. Both enable acceleration.
 A zero threshold selects 64 mickeys per second. The driver estimates speed
 from two consecutive BIOS clock buckets. Function 0Bh reports raw movement.
+
+Set both axes with `/S50` or individual axes with `/H75 /V40` (5–100).
+`/P0` is linear, `/P1` doubles speed above the threshold, and `/P2` and
+`/P3` ramp up to double or triple speed at twice the threshold. `/L` swaps
+buttons and `/RIGHT` restores them. These options work at installation or
+while resident. `/STATUS` reports current settings. `/RESET` resets the
+driver to installation settings. `/Q` suppresses installation and removal
+messages. A bare second invocation still refuses to install twice.
