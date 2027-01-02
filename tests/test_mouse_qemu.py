@@ -713,7 +713,7 @@ def ega_shadow(work):
 
 def wheel(work):
     lines = ['PROBE', 'MOUSE /Z /WHEEL /SCROLL:ARROWS /LINES:2', 'PROBE',
-             'MOUSE /SCROLL:PAGE /LINES:1', 'PROBE', 'MOUSE OFF', 'PROBE']
+             'MOUSE /SCROLL:PAGE /LINES:1', 'MOUSE /STATUS', 'PROBE', 'MOUSE OFF', 'PROBE']
     with Machine(work / 'wheel', lines) as m:
         def spin(direction):
             m.command('input-send-event', events=[
@@ -727,7 +727,7 @@ def wheel(work):
         for _ in range(2):
             assert m.call(0x16, 0)[0] == 0x4800
         m.quit()
-        m.probe()
+        assert 'Scroll: page    Lines: 1' in m.probe()
         spin('down')
         assert m.call(0x16, 0)[0] == 0x5100
         assert m.mouse(0x11)[:3] == (0x574d, 0, 1)
@@ -768,6 +768,41 @@ def placement(work):
     return 'automatic UMB placement, conventional override and allocation policy'
 
 
+def diagnostics(work):
+    lines = ['MOUSE /Z /S75', 'PROBE', 'MOUSE /TEST', 'PROBE', 'MOUSE OFF']
+    with Machine(work / 'diagnostics', lines) as m:
+        def screen(raw=False):
+            path = m.work.resolve() / 'screen.bin'
+            m.command('human-monitor-command', **{'command-line': f'pmemsave 0xb8000 4000 "{path}"'})
+            cells = path.read_bytes()
+            return cells if raw else cells[::2]
+
+        def key(code):
+            m.command('send-key', keys=[{'type': 'qcode', 'data': code}])
+
+        m.probe()
+        m.poke(0xb800, 324, 0x4f41)
+        m.mouse(4, cx=120, dx=40)
+        before = screen(raw=True)
+        m.quit()
+        m.wait(lambda: b'MOUSE diagnostics' in screen(), True)
+        m.send(x=16, press=LEFT)
+        m.wait(lambda: b'Held: 1' in screen(), True)
+        m.send(release=LEFT)
+        m.wait(lambda: b'Releases  L / R / M    1' in screen(), True)
+        key('f1')
+        m.wait(lambda: b'Move the pointer' in screen(), True)
+        key('f2')
+        m.wait(lambda: b'Releases  L / R / M    0' in screen(), True)
+        key('esc')
+        m.probe()
+        assert screen(raw=True) == before
+        assert m.status() == (0, 120, 40)
+        m.quit()
+        m.until(b'THE-END')
+    return 'interactive diagnostics, keyboard controls, screen and state restoration'
+
+
 def settings(work):
     lines = ['MOUSE /Z /Q /S75 /V25 /P2 /L', 'PROBE', 'MOUSE /P3 /RIGHT /H50',
              'MOUSE /STATUS', 'MOUSE /S10 /P4', 'PROBE', 'MOUSE /RESET', 'MOUSE /STATUS', 'PROBE', 'MOUSE OFF']
@@ -776,18 +811,45 @@ def settings(work):
         assert m.mouse(0x1b)[1:3] == (75, 25)
         m.send(x=32, press=LEFT)
         m.wait(m.status, (RIGHT, 416, 96))
-        m.send(release=LEFT)
-        m.wait(m.status, (0, 416, 96))
         m.quit()
         text = m.probe()
         assert '50/25  Profile: 3  Right-handed' in text and 'Invalid parameter' in text, text
-        m.send(x=16)
+        assert m.status() == (LEFT, 416, 96)
+        m.send(x=16, release=LEFT)
         m.wait(m.status, (0, 464, 96))
+        assert m.mouse(5, 0)[1] == 0  # no phantom press on remapping
         m.quit()
         assert '75/25  Profile: 2  Left-handed' in m.probe()
         m.quit()
         m.until(b'THE-END')
     return 'runtime settings, acceleration, button swap and reset'
+
+
+def wheel_fallback(work):
+    # Simulate a device that remains a standard mouse after the rate sequence.
+    source = BAD_START.split('service:')[0] + """service: cmp ax, 0C204h
+jne .pass
+xor bx, bx
+xor ah, ah
+clc
+retf 2
+.pass: jmp far [cs:old]
+old: dd 0
+"""
+    (work / 'basic.asm').write_text(source)
+    subprocess.run(['nasm', '-f', 'bin', '-o', work / 'basic.com', work / 'basic.asm'], check=True)
+    lines = ['BASIC', 'PROBE', 'MOUSE /Z /WHEEL', 'MOUSE /STATUS', 'PROBE', 'MOUSE OFF']
+    with Machine(work / 'basic', lines, files={'BASIC.COM': (work / 'basic.com').read_bytes()}) as m:
+        m.probe()
+        before = vectors(m, 0x74)
+        m.quit()
+        assert 'Wheel: off' in m.probe()
+        assert vectors(m, 0x74) == before
+        m.send(x=16, press=LEFT)
+        m.wait(m.status, (LEFT, 336, 96))
+        m.quit()
+        m.until(b'THE-END')
+    return 'standard PS/2 fallback after wheel negotiation'
 
 
 def bad_start(work):
@@ -826,8 +888,8 @@ def other_driver(work):
 def mouseman(work):
     args = ('-serial', 'null', '-serial', 'null', '-chardev', 'msmouse,id=logi',
             '-device', 'isa-serial,index=3,irq=3,chardev=logi')
-    with Machine(work / 'mouseman', ['MOUSE /C4 /LOGI', 'PROBE', 'MOUSE OFF'], args) as m:
-        assert 'installed for a serial mouse' in m.probe()
+    with Machine(work / 'mouseman', ['MOUSE /C4 /LOGI', 'MOUSE /STATUS', 'PROBE', 'MOUSE OFF'], args) as m:
+        assert 'COM4 IRQ3 MouseMan' in m.probe()
         check_hardware(m, 2, 3)
         m.quit()
         assert 'removed' in m.until(b'THE-END')
@@ -873,6 +935,12 @@ def check_blinking(m):
     m.mouse(0)
     m.call(0x10, 0x1112)
     assert m.mouse(0x26)[3] == 399
+    # Model a 350-line EGA BIOS with the same 8-pixel font.
+    m.poke(0x40, 0x84, 0x082a)
+    m.mouse(0)
+    assert m.mouse(0x26)[3] == 343
+    m.mouse(4, cx=639, dx=399)
+    assert m.status() == (0, 632, 336)
     m.call(0x10, 3)
 
 
@@ -1013,6 +1081,8 @@ def main():
                 pool.submit(reboot, work, 'PS2 reboot', 'LH MOUSE', ()),
                 pool.submit(reboot, work, 'COM2 reboot', 'MOUSE /C2', com2),
                 pool.submit(extended_video, work),
+                pool.submit(diagnostics, work),
+                pool.submit(wheel_fallback, work),
                 pool.submit(mouseman, work),
                 pool.submit(systems_mouse, work),
                 pool.submit(noisy_mouse, work),

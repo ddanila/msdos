@@ -119,12 +119,15 @@ settings_done:
         push    ds
         push    es
         pop     ds
+        call    remap_buttons
         call    clear_motion
         pop     ds
         popf
         ret
 
 print_string:
+        cmp     diag_video,0
+        jne     diag_string
         mov     ah,9
         int     21h
         ret
@@ -139,6 +142,9 @@ decimal:
 one_digit:
         pop     dx
         add     dl,'0'
+print_char:
+        cmp     diag_video,0
+        jne     diag_char
         mov     ah,2
         int     21h
         ret
@@ -149,19 +155,72 @@ show_status:
         mov     dx,offset serial_text
 status_interface:
         call    print_string
+        cmp     es:serial_port,0
+        je      report_buttons
+        mov     dx,offset port_text
+        call    print_string
+        mov     al,es:com_number
+        xor     ah,ah
+        call    decimal
+        mov     dx,offset irq_text
+        call    print_string
+        mov     al,es:serial_irq
+        xor     ah,ah
+        call    decimal
+        mov     dx,offset ms_text
+        cmp     es:protocol,2
+        jb      report_protocol
+        mov     dx,offset systems_text
+        je      report_protocol
+        mov     dx,offset logi_text
+report_protocol:
+        call    print_string
+report_buttons:
+        mov     dx,offset buttons_text
+        call    print_string
+        mov     ax,es:button_count
+        call    decimal
+        mov     dx,offset range_text
+        call    print_string
+        mov     ax,es:screen_x
+        inc     ax
+        call    decimal
+        mov     dl,'x'
+        call    print_char
+        mov     ax,es:screen_y
+        inc     ax
+        call    decimal
+        mov     dx,offset newline
+        call    print_string
         mov     dx,offset wheel_no
         cmp     es:wheel_active,0
         je      print_wheel
         mov     dx,offset wheel_yes
 print_wheel:
         call    print_string
+        cmp     es:wheel_active,0
+        je      report_axes
+        mov     dx,offset scroll_off
+        cmp     es:scroll_mode,0
+        je      report_scroll
+        mov     dx,offset scroll_arrows
+        cmp     es:scroll_mode,1
+        je      report_scroll
+        mov     dx,offset scroll_page
+report_scroll:
+        call    print_string
+        xor     ah,ah
+        mov     al,es:scroll_lines
+        call    decimal
+        mov     dx,offset newline
+        call    print_string
+report_axes:
         mov     dx,offset axes_text
         call    print_string
         mov     ax,es:sensitivity
         call    decimal
         mov     dl,'/'
-        mov     ah,2
-        int     21h
+        call    print_char
         mov     ax,es:sensitivity+2
         call    decimal
         mov     dx,offset profile_text
@@ -195,3 +254,14 @@ low_text        db ' bytes conventional',13,10,'$'
 high_text       db ' bytes upper',13,10,'$'
 wheel_yes       db 'Wheel: enabled',13,10,'$'
 wheel_no        db 'Wheel: off',13,10,'$'
+port_text       db 'COM$'
+irq_text        db ' IRQ$'
+ms_text         db ' Microsoft',13,10,'$'
+systems_text    db ' Mouse Systems',13,10,'$'
+logi_text       db ' MouseMan',13,10,'$'
+buttons_text    db 'Buttons: $'
+range_text      db '  Coordinate space: $'
+newline         db 13,10,'$'
+scroll_off      db 'Scroll: off     Lines: $'
+scroll_arrows   db 'Scroll: arrows  Lines: $'
+scroll_page     db 'Scroll: page    Lines: $'

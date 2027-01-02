@@ -1,20 +1,36 @@
 # MOUSE.COM
 
-A mouse driver with the INT 33h interface of the Microsoft Mouse driver, for a
-PS/2 mouse or a serial Microsoft mouse, also with a third button. It was
-written for this project, from public descriptions of the interface, because
-the DOS mouse drivers with open source that we found are all under the GPL.
+This 8086-compatible driver implements the Microsoft Mouse INT 33h
+interface for PS/2 and serial mice. It was written for this project
+from public interface descriptions.
 
-    MOUSE [/Z or /C1 through /C4] [options]
+    MOUSE [/Z | /C1 | /C2 | /C3 | /C4] [options]
+    MOUSE /STATUS
+    MOUSE /TEST
+    MOUSE /RESET
     MOUSE OFF
 
-Without a switch it looks for a PS/2 mouse (through the BIOS, INT 15h/C2h),
-then for a serial mouse on COM1 and COM2. `/Z` uses only PS/2, `/C1` and `/C2`
-only that port. `OFF` removes the driver. It keeps 5,888 bytes including the DOS memory block header; `LH MOUSE`
-puts that into upper memory.
+By default MOUSE tries PS/2 through BIOS INT 15h/C2h, then Microsoft
+serial detection on COM1 and COM2. Motion is linear and wheel negotiation
+is off. Use `/Z` to restrict detection to PS/2 or `/C1` through `/C4` to
+select one serial port. `MOUSE OFF` removes the driver. The standard
+resident block occupies 5,920 bytes including the DOS memory block header.
 
 Looking for a serial mouse sends a reset to COM1 and COM2. If something else
 is connected there, name the right mouse with a switch.
+
+## Diagnostics
+
+After installation, run `MOUSE /STATUS` for the interface, button count,
+coordinate space, wheel settings, sensitivity, profile, handedness and
+resident memory usage. Serial status includes the port, IRQ and protocol.
+
+Run `MOUSE /TEST` in 80-column text mode with 25–50 rows. Move the pointer,
+click and scroll to check coordinates, held buttons, press and release
+counts, cumulative raw movement and wheel displacement. F1 toggles help.
+F2 resets the test and recenters the pointer. Esc restores the text page
+and saved INT 33h state. The display and screen backup are transient.
+The test uses native wheel reports so scrolling does not type keys.
 
 ## Graphics cursor
 
@@ -128,4 +144,4 @@ adapter with a readable and writable 64 KiB window at A000 and 64 KiB
 granularity. It verifies the pitch and dimensions and restores the bank
 after drawing. This avoids BIOS calls in the mouse interrupt. Unsupported
 VBE layouts get input only. With wheel and both video options the resident
-block measures 6,736 bytes.
+block measures 6,768 bytes.

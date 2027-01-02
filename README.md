@@ -114,6 +114,7 @@ Use disposable images while evaluating writes. See the
 
 - [Russian CP866](RUSSIAN.md) and [Baltic CP775](BALTIC.md) installation and qualification
 - A [mouse driver](src/CMD/MOUSE/README.md), `MOUSE.COM`, for PS/2 and serial mice
+  with optional wheel support, graphics cursors and live diagnostics (`MOUSE /TEST`)
 - [VFAT long filenames](src/CMD/LFN/README.md) on local FAT12 and FAT16 volumes
 - [DWED adoption criteria](dwed/docs/EDIT-PLAN.md) and [editor build](dwed/docs/BUILD.md)
   for the staged EDIT replacement

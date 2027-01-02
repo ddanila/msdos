@@ -98,6 +98,7 @@ screen_y        dw 199
 
 serial_port     dw 0                    ; 0: PS/2
 serial_irq      db 0
+com_number      db 0
 old_pic         db 0
 protocol        db 0                    ; 1 MS, 2 Mouse Systems, 3 MouseMan
 serial_tick     dw 0
@@ -156,6 +157,8 @@ other:  cmp     ax,PRIVATE
         je      answer
         cmp     bx,PRIVATE_STOP
         jne     leave33
+        cmp     dx,4D08h
+        jne     leave33
         call    erase
         mov     visible,-1
         call    hardware_off
@@ -187,6 +190,7 @@ reset:  call    erase
         xor     ax,ax
         mov     al,initial_hand
         mov     left_hand,al
+        call    remap_buttons
         xor     ax,ax
         mov     wheel_count,ax
         mov     native_api,al
@@ -439,6 +443,7 @@ restore_state:
         rep     movsb
         push    cs
         pop     ds
+        call    remap_buttons
         jmp     moved
 
         include ALTERNATE.INC
@@ -960,10 +965,7 @@ int19   endp
 ; ---------------------------------------------------------------------------
 ; News from the mouse: AL = buttons, CX and DX = mickeys to the right and down.
 ; DS is ours. Changes AX, BX, CX, DX, SI, DI and ES.
-event:  push    bp
-        cld
-        xor     bp,bp                   ; what happened, as for function 0Ch
-        mov     physical,al
+map_buttons:
         cmp     left_hand,0
         je      mapped
         mov     ah,al
@@ -972,7 +974,19 @@ event:  push    bp
         cmp     ah,3
         je      mapped
         xor     al,3
-mapped:
+mapped: ret
+
+remap_buttons:
+        mov     al,physical
+        call    map_buttons
+        mov     buttons,al
+        ret
+
+event:  push    bp
+        cld
+        xor     bp,bp                   ; what happened, as for function 0Ch
+        mov     physical,al
+        call    map_buttons
         mov     ah,buttons
         mov     buttons,al
         push    ax
@@ -1387,6 +1401,7 @@ turn_off        db 0
 irq_request     db 0
         include LOAD.INC
         include OPTIONS.INC
+        include DIAG.INC
 
 install:
         cld
@@ -1491,6 +1506,8 @@ not_scroll:
         mov     install_only,1
         jmp     next_argument
 not_low:
+        cmp     al,'t'
+        je      command_option
         cmp     al,'-'
         je      command_option
         cmp     al,'s'
@@ -1540,6 +1557,8 @@ query_resident:
         cmp     dx,4D08h
         jne     incompatible
         mov     resident_seg,es
+        cmp     operation,'t'
+        je      diagnostics
         cmp     operation,'-'
         je      remove
         cmp     operation,'s'
@@ -1800,6 +1819,7 @@ not_last:
         mov     dx,offset not_last_text
         jmp     fail
 can_stop:
+        mov     dx,4D08h
         mov     bx,PRIVATE_STOP
         call    resident
         push    ds
@@ -1870,6 +1890,10 @@ is_ours_done:
 find_serial:
         mov     ax,40h
         mov     es,ax
+        mov     ax,si
+        shr     ax,1
+        inc     ax
+        mov     com_number,al
         mov     dx,es:[si]
         or      dx,dx
         jz      no_serial
@@ -2052,7 +2076,7 @@ words           db '/?',0,'?'            ; each with its value
                 db '/SCROLL:ARROWS',0,11,'/SCROLL:PAGE',0,12,'/SCROLL:OFF',0,10
                 db '/E',0,'e'
                 db '/L',0,'l','/RIGHT',0,'r','/Q',0,'q'
-                db '/STATUS',0,'s','/RESET',0,'d'
+                db '/STATUS',0,'s','/RESET',0,'d','/TEST',0,'t'
                 db 'OFF',0,'-'
                 db 0
 ps2_text        db 'Mouse driver installed for a PS/2 mouse',13,10,'$'
@@ -2065,9 +2089,9 @@ absent_text     db 'Mouse driver not installed',13,10,'$'
 not_last_text   db 'Another program uses the mouse driver; it stays installed',13,10,'$'
 bad_text        db 'Invalid parameter. MOUSE /? shows the syntax.',13,10,'$'
 help_text       db 'Installs the mouse driver.',13,10,13,10
-                db 'MOUSE [/Z | /C1 | /C2]',13,10
+                db 'MOUSE [/Z | /C1 to /C4]',13,10
                 db '      [/S5-100 /H5-100 /V5-100 /P0-3 /L /RIGHT /Q]',13,10
-                db 'MOUSE /STATUS | /RESET | OFF',13,10
+                db 'MOUSE /STATUS | /TEST | /RESET | OFF',13,10
                 db '  /S both axes, /H horizontal, /V vertical, /P acceleration',13,10
                 db '  /HERC Hercules graphics, /VESA banked Bochs VBE',13,10
                 db '  /WHEEL [/SCROLL:ARROWS|PAGE|OFF] [/LINES:1-9]',13,10
@@ -2080,5 +2104,9 @@ help_text       db 'Installs the mouse driver.',13,10,13,10
 
         db      1024 dup (?)
 local_stack label byte
+; Only /TEST uses this workspace, before the installer's block shrink.
+diag_state      equ local_stack
+diag_cells      equ diag_state+STATE_SIZE
+diag_end        equ diag_cells+8000
 CODE ENDS
         END     start
