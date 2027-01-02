@@ -366,6 +366,8 @@ def check_functions(machine):
     machine.mouse(0)
 
     check_graphics(machine, 0x13, 320, 200, 255)
+    for mode in (4, 5, 6):
+        check_graphics(machine, mode, 640 if mode == 6 else 320, 200, 1 if mode == 6 else 3)
 
     # Graphics: positions in pixels and a hidden cursor leaves the picture alone
     for mode, limit, place in (0x12, (639, 479), (321, 240)), (0x13, (639, 199), (320, 100)), (6, (639, 199), (321, 100)):

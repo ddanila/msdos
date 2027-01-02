@@ -60,17 +60,28 @@ empty_axis:
 
 ; ES points at the BIOS data area. Only touch known framebuffer layouts.
 draw_graphics:
-        cmp     byte ptr es:[49h],13h
-        jne     no_pixels
+        mov     al,es:[49h]
+        cmp     al,13h
+        je      supported
+        cmp     al,4
+        jb      no_pixels
+        cmp     al,6
+        ja      no_pixels
+supported:
+        mov     video_mode,al
         cmp     page_number,0
         jne     no_pixels
         call    rounded
         mov     last_x,cx
         mov     last_y,dx
         mov     ax,cx
+        mov     dx,640
+        cmp     round_x,0FFFFh
+        je      full_width
         shr     ax,1
+        shr     dx,1
+full_width:
         sub     ax,hot_x
-        mov     dx,320
         call    clip_axis
         jc      no_pixels
         mov     left_edge,ax
@@ -108,6 +119,8 @@ erase_graphics:
 raster:
         push    si
         push    bp
+        cmp     video_mode,13h
+        jne     packed
         mov     ax,0A000h
         mov     es,ax
         mov     ax,320
@@ -158,6 +171,148 @@ vga_next:
         add     si,2
         dec     bp
         jnz     vga_row
+raster_done:
         pop     bp
         pop     si
+        ret
+
+; At most five bytes per row in 2-bit CGA, three for a single bit plane.
+video_mode      db 0
+row_bytes       dw 0
+row_start       dw 16 dup (0)
+screen_bits     db 80 dup (0)
+cursor_bits     db 80 dup (0)
+
+packed:
+        cmp     drawn,0
+        je      cga
+        call    align_masks
+cga:    mov     ax,0B800h
+        mov     es,ax
+        xor     si,si
+        xor     bx,bx
+        mov     bp,lines
+cga_row:
+        mov     di,row_start[si]
+        mov     cx,row_bytes
+cga_byte:
+        mov     al,es:[di]
+        cmp     drawn,0
+        je      cga_restore
+        mov     background[bx],al
+        and     al,screen_bits[bx]
+        xor     al,cursor_bits[bx]
+        mov     painted[bx],al
+        jmp     short cga_write
+cga_restore:
+        ; Expand a mismatch to cover both bits of a mode 4/5 pixel.
+        mov     ah,al
+        xor     al,painted[bx]
+        cmp     video_mode,6
+        je      cga_merge
+        mov     dl,al
+        and     al,55h
+        and     dl,0AAh
+        shr     dl,1
+        or      al,dl
+        mov     dl,al
+        shl     dl,1
+        or      al,dl
+cga_merge:
+        xor     ah,background[bx]
+        and     al,ah
+        xor     al,background[bx]
+cga_write:
+        mov     es:[di],al
+        inc     di
+        inc     bx
+        loop    cga_byte
+        add     si,2
+        dec     bp
+        jnz     cga_row
+        jmp     raster_done
+
+; Expand each shape row to byte boundaries. Uncovered pixels retain
+; AND=1, XOR=0, including both ends of a partially covered byte.
+align_masks:
+        push    cs
+        pop     es
+        mov     di,offset screen_bits
+        mov     cx,40
+        mov     ax,0FFFFh
+        rep     stosw
+        inc     ax
+        mov     cx,40
+        rep     stosw
+        mov     bp,top_edge
+        mov     si,first_mask
+        xor     bx,bx
+        xor     di,di
+align_row:
+        mov     ax,bp
+        shr     ax,1
+        pushf
+        mov     dx,80
+        mul     dx
+        popf
+        jnc     even_row
+        add     ax,2000h
+even_row:
+        mov     dx,left_edge
+        mov     cl,3
+        cmp     video_mode,6
+        jae     one_bit
+        dec     cl
+one_bit:
+        shr     dx,cl
+        add     ax,dx
+        mov     row_start[di],ax
+        mov     cx,left_edge
+        mov     ch,80h
+        cmp     video_mode,6
+        jae     start_bit
+        mov     ch,0C0h
+        shl     cl,1
+start_bit:
+        and     cl,7
+        ror     ch,cl
+        mov     ax,shape[si]
+        mov     dx,shape[si+32]
+        mov     cl,skip_bits
+        shl     ax,cl
+        shl     dx,cl
+        mov     cl,byte ptr span
+        push    bx
+align_pixel:
+        shl     ax,1
+        jc      keep_screen
+        xor     screen_bits[bx],ch
+keep_screen:
+        shl     dx,1
+        jnc     keep_cursor
+        or      cursor_bits[bx],ch
+keep_cursor:
+        dec     cl
+        jz      end_row
+        cmp     video_mode,6
+        jae     next_bit
+        ror     ch,1
+next_bit:
+        ror     ch,1
+        jnc     align_pixel
+        inc     bx
+        jmp     short align_pixel
+end_row:
+        inc     bx
+        pop     ax
+        sub     ax,bx
+        neg     ax
+        mov     row_bytes,ax
+        inc     bp
+        add     si,2
+        add     di,2
+        mov     ax,di
+        shr     ax,1
+        cmp     ax,lines
+        jb      align_row
         ret
