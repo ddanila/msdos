@@ -1206,6 +1206,31 @@ arguments_done:
         inc     ax
         jz      fail
 no_other:
+        ; Detect readable VGA registers, EGA memory and the optional RIL
+        ; before installing IRQ handlers. Never probe the BIOS from an IRQ.
+        mov     ax,1A00h
+        int     10h
+        cmp     al,1Ah
+        jne     try_ega
+        mov     adapter,2
+        jmp     short check_mouse
+try_ega:
+        mov     bx,0FF10h
+        mov     ah,12h
+        int     10h
+        cmp     bl,3
+        ja      check_mouse
+        inc     bl
+        mov     banks,bl
+        mov     ax,0BC00h
+        xor     bx,bx
+        int     2Fh
+        cmp     bx,5456h
+        jne     check_mouse
+        cmp     al,0FFh
+        jne     check_mouse
+        mov     adapter,1
+check_mouse:
         cmp     use_port,3
         je      try_ps2
         cmp     use_port,0

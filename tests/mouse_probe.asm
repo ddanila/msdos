@@ -20,6 +20,8 @@ next:   call get
         je peek
         cmp al, 'W'
         je poke_word
+        cmp al, 'V'
+        je video_register
         cmp al, 'G'
         je graphics
         cmp al, 'Q'
@@ -53,6 +55,20 @@ number: int 0
         mov si, registers
         mov cx, 14
         call send
+        jmp next
+
+; V port value: read a VGA port if value is FFFFh, otherwise write it.
+video_register:
+        mov di, registers
+        mov cx, 4
+        call receive
+        mov dx, [registers]
+        mov ax, [registers+2]
+        cmp ax, -1
+        je .read
+        out dx, al
+.read:  in al, dx
+        call put
         jmp next
 
 ; G function page x y colour-mask: read or fill a 20x20 BIOS pixel

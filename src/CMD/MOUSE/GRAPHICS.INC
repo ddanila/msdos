@@ -63,14 +63,36 @@ draw_graphics:
         mov     al,es:[49h]
         cmp     al,13h
         je      supported
+        cmp     al,0Dh
+        jae     planar_mode
         cmp     al,4
         jb      no_pixels
         cmp     al,6
         ja      no_pixels
+        jmp     short supported
+planar_mode:
+        cmp     al,12h
+        ja      no_pixels
+        mov     video_mode,al
+        mov     ax,page_number
+        mul     word ptr es:[4Ch]
+        or      dx,dx
+        jnz     no_pixels
+        mov     page_base,ax
+        mov     cl,14
+        mov     dx,word ptr es:[4Ch]
+        dec     dx
+        add     ax,dx
+        jc      no_pixels
+        shr     ax,cl
+        cmp     al,banks
+        jae     no_pixels
+        jmp     short position_shape
 supported:
         mov     video_mode,al
         cmp     page_number,0
         jne     no_pixels
+position_shape:
         call    rounded
         mov     last_x,cx
         mov     last_y,dx
@@ -185,8 +207,11 @@ cursor_bits     db 80 dup (0)
 
 packed:
         cmp     drawn,0
-        je      cga
+        je      masks_ready
         call    align_masks
+masks_ready:
+        cmp     video_mode,6
+        ja      planar
 cga:    mov     ax,0B800h
         mov     es,ax
         xor     si,si
@@ -250,6 +275,17 @@ align_masks:
         xor     di,di
 align_row:
         mov     ax,bp
+        cmp     video_mode,6
+        jbe     banked
+        mov     dx,80
+        cmp     video_mode,0Dh
+        jne     pitch_known
+        mov     dx,40
+pitch_known:
+        mul     dx
+        add     ax,page_base
+        jmp     short even_row
+banked:
         shr     ax,1
         pushf
         mov     dx,80
@@ -315,4 +351,162 @@ end_row:
         shr     ax,1
         cmp     ax,lines
         jb      align_row
+        ret
+
+; Each plane occupies at most 16 rows of 3 bytes in background/painted.
+; Before restoring anything, collect changes across ALL planes. A change
+; to even one bit of a colour protects the entire pixel.
+page_base       dw 0
+banks           db 4                    ; 16 KB per plane in each EGA bank
+adapter         db 0                    ; 0 BIOS defaults, 1 EGA.SYS, 2 VGA
+changed_bits    db 48 dup (0)
+plane           db 0
+checking        db 0
+seq_index       db 0
+gc_index        db 0
+; Register numbers, normal BIOS values and temporary raster settings.
+; The first entry belongs to the sequencer, the rest to the GC.
+indices         db 2,1,3,4,5,8
+previous        db 15,0,0,0,0,255
+settings        db 1,0,0,0,0,255
+REG_COUNT       equ $-settings
+
+planar:
+        call    save_video
+        mov     si,offset settings
+        call    program_video
+        mov     checking,0
+        cmp     drawn,0
+        jne     plane_pass
+        push    cs
+        pop     es
+        mov     di,offset changed_bits
+        xor     ax,ax
+        mov     cx,24
+        rep     stosw
+        inc     checking
+plane_pass:
+        mov     ax,0A000h
+        mov     es,ax
+        mov     plane,0
+        xor     bx,bx
+select_plane:
+        mov     cl,plane
+        mov     ax,0102h
+        shl     ah,cl
+        mov     dx,3C4h
+        call    out_crtc
+        mov     al,4
+        mov     ah,cl
+        mov     dx,3CEh
+        call    out_crtc
+        xor     si,si
+        xor     bp,bp
+plane_row:
+        mov     di,row_start[si]
+        mov     cx,row_bytes
+plane_byte:
+        mov     al,es:[di]
+        cmp     drawn,0
+        je      plane_erase
+        mov     background[bx],al
+        and     al,ds:screen_bits[bp]
+        xor     al,ds:cursor_bits[bp]
+        mov     painted[bx],al
+        jmp     short plane_store
+plane_erase:
+        cmp     checking,0
+        je      plane_merge
+        xor     al,painted[bx]
+        or      ds:changed_bits[bp],al
+        jmp     short plane_next
+plane_merge:
+        xor     al,background[bx]
+        and     al,ds:changed_bits[bp]
+        xor     al,background[bx]
+plane_store:
+        mov     es:[di],al
+plane_next:
+        inc     bx
+        inc     bp
+        inc     di
+        loop    plane_byte
+        add     si,2
+        mov     ax,si
+        shr     ax,1
+        cmp     ax,lines
+        jb      plane_row
+        inc     plane
+        cmp     plane,4
+        jb      select_plane
+        cmp     checking,0
+        je      finish_planes
+        dec     checking
+        jmp     plane_pass
+finish_planes:
+        mov     si,offset previous
+        call    program_video
+        cmp     adapter,2
+        jne     raster_done
+        mov     dx,3C4h
+        mov     al,seq_index
+        out     dx,al
+        mov     dx,3CEh
+        mov     al,gc_index
+        out     dx,al
+        jmp     raster_done
+
+save_video:
+        cmp     adapter,0
+        je      saved_video
+        cmp     adapter,1
+        je      read_shadow
+        mov     dx,3CEh
+        in      al,dx
+        mov     gc_index,al
+        mov     dx,3C4h
+        in      al,dx
+        mov     seq_index,al
+        xor     si,si
+read_register:
+        mov     al,indices[si]
+        out     dx,al
+        inc     dx
+        in      al,dx
+        mov     previous[si],al
+        mov     dx,3CEh
+        inc     si
+        cmp     si,REG_COUNT
+        jb      read_register
+saved_video:
+        ret
+
+; The RIL functions of EGA.SYS are memory reads. Chain directly to
+; the installed handler, leaving its shadow untouched during drawing.
+read_shadow:
+        xor     si,si
+        mov     dx,8
+shadow_register:
+        mov     bl,indices[si]
+        mov     ah,0F0h
+        pushf
+        call    old10
+        mov     previous[si],bl
+        mov     dx,10h
+        inc     si
+        cmp     si,REG_COUNT
+        jb      shadow_register
+        ret
+
+program_video:
+        mov     dx,3C4h
+        xor     bx,bx
+write_register:
+        mov     al,indices[bx]
+        mov     ah,[si+bx]
+        call    out_crtc
+        mov     dx,3CEh
+        inc     bx
+        cmp     bx,REG_COUNT
+        jb      write_register
         ret

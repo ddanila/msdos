@@ -233,6 +233,31 @@ def check_hardware(machine, kind, irq):
     machine.wait(machine.status, (0, 360, 96))
 
 
+def check_registers(m):
+    def port(address, value=0xffff):
+        m.serial.sendall(struct.pack('<cHH', b'V', address, value))
+        return m.take(1)[0]
+
+    m.call(0x10, 0x12)
+    m.mouse(0)
+    # Use non-BIOS settings including write mode 2, read mode 1 and XOR.
+    registers = [(0x3c4, 2, 5), (0x3ce, 1, 3), (0x3ce, 3, 0x1b),
+                 (0x3ce, 4, 2), (0x3ce, 5, 10), (0x3ce, 8, 0xa5)]
+    for address, index, value in registers:
+        port(address, index)
+        assert port(address+1, value) == value
+    port(0x3c4, 1)
+    port(0x3ce, 7)
+    m.mouse(1)
+    m.mouse(4, cx=91, dx=65)
+    m.mouse(2)
+    assert (port(0x3c4), port(0x3ce)) == (1, 7)
+    for address, index, value in registers:
+        port(address, index)
+        assert port(address+1) == value, (address, index)
+    m.call(0x10, 3)
+
+
 def check_graphics(m, mode, width, height, colour, page=0):
     m.call(0x10, mode)
     m.mouse(0)
@@ -365,6 +390,22 @@ def check_functions(machine):
     assert (machine.cell(40, 12), machine.cell(40, 12, page=0x1000)) == (0x0720, 0x7020)
     machine.mouse(0)
 
+    check_registers(machine)
+    # SeaBIOS pixel services ignore BH on some adapters. Read plane 0
+    # directly and verify the cursor never touches the other page.
+    machine.call(0x10, 0x0d)
+    machine.mouse(0)
+    machine.mouse(4, cx=0, dx=0)
+    machine.mouse(0x1d, 1)
+    machine.mouse(1)
+    assert machine.memory(0xa000, 80, 1) == b'\0'
+    assert machine.memory(0xa000, 0x2000+80, 1) == b'@'
+    machine.mouse(0x1d, 0)
+    assert machine.memory(0xa000, 80, 1) == b'@'
+    assert machine.memory(0xa000, 0x2000+80, 1) == b'\0'
+    machine.mouse(2)
+    for mode, height in ((13, 200), (14, 200), (15, 350), (16, 350), (17, 480), (18, 480)):
+        check_graphics(machine, mode, 320 if mode == 13 else 640, height, 15)
     check_graphics(machine, 0x13, 320, 200, 255)
     for mode in (4, 5, 6):
         check_graphics(machine, mode, 640 if mode == 6 else 320, 200, 1 if mode == 6 else 3)
