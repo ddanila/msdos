@@ -10,7 +10,7 @@ the DOS mouse drivers with open source that we found are all under the GPL.
 
 Without a switch it looks for a PS/2 mouse (through the BIOS, INT 15h/C2h),
 then for a serial mouse on COM1 and COM2. `/Z` uses only PS/2, `/C1` and `/C2`
-only that port. `OFF` removes the driver. It keeps 4,528 bytes; `LH MOUSE`
+only that port. `OFF` removes the driver. It keeps 4,784 bytes; `LH MOUSE`
 puts that into upper memory.
 
 Looking for a serial mouse sends a reset to COM1 and COM2. If something else
@@ -50,8 +50,6 @@ on video latches, and before changing the layout directly (e.g. Mode X).
 There is no renderer for Hercules or extended VESA modes.
 
 ## What is missing
-- The mouse does not get faster with speed: functions 13h and 1Ah only store
-  their values. Function 0Fh does set the ratio.
 - Functions 0Dh and 0Eh (light pen), 18h and 19h (alternate event handlers)
   do nothing.
 - USB mice need a BIOS that shows them as PS/2 mice.
@@ -70,3 +68,11 @@ For an editor smoke test, build DWED with its test probes, then run
 The driver has also passed serial mouse installation and arrow show/hide
 checks on an emulated IBM AT in 86Box with CGA and VGA. Physical mice
 and original EGA hardware remain untested.
+
+## Motion
+
+The default is linear, with sensitivity 50 on both axes. Function 1Ah
+sets independent sensitivities (1 through 100) and the double-speed
+threshold. Function 13h sets only the threshold. Both enable acceleration.
+A zero threshold selects 64 mickeys per second. The driver estimates speed
+from two consecutive BIOS clock buckets. Function 0Bh reports raw movement.

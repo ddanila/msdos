@@ -44,7 +44,9 @@ exclude_x1      dw 0
 exclude_y1      dw 0
 exclude_x2      dw 0
 exclude_y2      dw 0
-sensitivity     dw 50,50                ; stored, but without effect
+sensitivity     dw 50,50
+profile         dw 0
+fraction        dw 0,0
 threshold       dw 64
 presses         dw 9 dup (0)            ; count, x and y for each button
 releases        dw 9 dup (0)
@@ -53,6 +55,7 @@ hot_y           dw 0
 shape           dw 32 dup (0)
 STATE_SIZE      EQU $-state
 
+defaults        dw 50,50,0
 buttons         db 0
 button_count    dw 2
 drawn           db 0                    ; the cursor is in the cell drawn_at
@@ -177,6 +180,11 @@ reset:  call    erase
         mov     xor_mask,7700h
         mov     ratio_x,8
         mov     ratio_y,16
+        mov     si,offset defaults
+        mov     di,offset sensitivity
+        mov     cx,3
+        rep     movsw
+        call    clear_motion
         mov     threshold,64
         mov     ax,screen_x
         mov     max_x,ax
@@ -309,9 +317,7 @@ ratio_x_kept:
         jle     ratio_y_kept
         mov     ratio_y,dx
 ratio_y_kept:
-        mov     rest_x,0
-        mov     rest_y,0
-        ret
+        jmp     clear_motion
 
 ; 10h
 exclude:
@@ -330,7 +336,8 @@ set_threshold:
         mov     dx,64
 threshold_given:
         mov     threshold,dx
-        ret
+        mov     profile,1
+        jmp     clear_motion
 
 ; 14h
 swap_handler:
@@ -378,10 +385,19 @@ no_alternate:
 
 ; 1Ah and 1Bh
 set_sensitivity:
+        dec     bx
+        cmp     bx,99
+        ja      keep_horizontal
+        inc     bx
         mov     sensitivity,bx
+keep_horizontal:
+        dec     cx
+        cmp     cx,99
+        ja      keep_vertical
+        inc     cx
         mov     sensitivity+2,cx
-        mov     threshold,dx
-        ret
+keep_vertical:
+        jmp     set_threshold
 get_sensitivity:
         mov     ax,sensitivity
         mov     _BX,ax
@@ -782,25 +798,14 @@ event:  push    bp
         inc     bp
         add     mickeys_x,cx
         add     mickeys_y,dx
+        call    speed
         push    dx
         mov     ax,cx
-        call    eight
-        add     ax,rest_x
-        cwd
-        idiv    ratio_x
-        mov     rest_x,dx
-        add     ax,pos_x
-        call    saturate
-        mov     pos_x,ax
+        xor     si,si
+        call    scale_axis
         pop     ax
-        call    eight
-        add     ax,rest_y
-        cwd
-        idiv    ratio_y
-        mov     rest_y,dx
-        add     ax,pos_y
-        call    saturate
-        mov     pos_y,ax
+        mov     si,2
+        call    scale_axis
         call    moved
 no_motion:
         call    rounded
@@ -861,6 +866,8 @@ saturate:
         inc     ax
 sum_fits:
         ret
+
+        include MOTION.INC
 
 eight:  shl     ax,1
         shl     ax,1
