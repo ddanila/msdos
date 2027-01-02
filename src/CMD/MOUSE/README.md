@@ -10,7 +10,7 @@ the DOS mouse drivers with open source that we found are all under the GPL.
 
 Without a switch it looks for a PS/2 mouse (through the BIOS, INT 15h/C2h),
 then for a serial mouse on COM1 and COM2. `/Z` uses only PS/2, `/C1` and `/C2`
-only that port. `OFF` removes the driver. It keeps 4,832 bytes including the DOS memory block header; `LH MOUSE`
+only that port. `OFF` removes the driver. It keeps 5,008 bytes including the DOS memory block header; `LH MOUSE`
 puts that into upper memory.
 
 Looking for a serial mouse sends a reset to COM1 and COM2. If something else
@@ -91,3 +91,14 @@ When DOS provides UMBs, the installer tries to run an upper-memory copy
 before touching the hardware. This requires enough room for the installer
 and its environment. Otherwise it stays low. Use `MOUSE /E` from conventional
 memory to suppress this step. Explicit `LH MOUSE` placement takes precedence.
+
+## Wheel
+
+Use `MOUSE /Z /WHEEL` for IntelliMouse negotiation. Standard PS/2 mode
+is the fallback. The BIOS handles the commands. If it only accepts
+three-byte packets, IRQ12 collects the four bytes directly on AT hardware.
+Use `/SCROLL:ARROWS` or `/SCROLL:PAGE` to queue BIOS keys, `/LINES:1`
+through `/LINES:9` for the repeat count, and `/SCROLL:OFF` to stop.
+For the [CuteMouse wheel API](https://github.com/FDOS/mouse/blob/master/wheelapi.txt),
+function 11h selects native reporting until reset, so one notch never
+becomes both a keystroke and a wheel event.

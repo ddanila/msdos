@@ -1,5 +1,7 @@
 ; Transient settings. 0FFh means leave the corresponding field alone.
 requested       db 4 dup (0FFh)
+scroll_request  db 0FFh
+lines_request   db 0
 change          db 0
 quiet           db 0
 operation       db 0
@@ -32,6 +34,15 @@ digits_done:
         jne     bad_argument
 number_found:
         pop     ax
+        cmp     dl,'N'
+        jne     check_profile
+        cmp     bx,1
+        jb      bad_argument
+        cmp     bx,9
+        ja      bad_argument
+        mov     lines_request,bl
+        jmp     changed_option
+check_profile:
         cmp     dl,'P'
         jne     sensitivity_option
         cmp     bx,3
@@ -57,8 +68,25 @@ changed_option:
 ; Apply only after all syntax and resident interface checks have passed.
 ; ES = target segment, either ourselves or an already installed copy.
 apply_settings:
+        cmp     es:wheel_wanted,0
+        jne     valid_scroll
+        cmp     scroll_request,0FFh
+        jne     bad_argument
+        cmp     lines_request,0
+        jne     bad_argument
+valid_scroll:
         pushf
         cli
+        mov     al,scroll_request
+        cmp     al,0FFh
+        je      keep_scroll
+        mov     es:scroll_mode,al
+keep_scroll:
+        mov     al,lines_request
+        or      al,al
+        jz      keep_lines
+        mov     es:scroll_lines,al
+keep_lines:
         xor     bx,bx
 setting_loop:
         mov     al,requested[bx]
@@ -112,6 +140,12 @@ show_status:
         mov     dx,offset serial_text
 status_interface:
         call    print_string
+        mov     dx,offset wheel_no
+        cmp     es:wheel_active,0
+        je      print_wheel
+        mov     dx,offset wheel_yes
+print_wheel:
+        call    print_string
         mov     dx,offset axes_text
         call    print_string
         mov     ax,es:sensitivity
@@ -150,3 +184,5 @@ normal_text     db '  Right-handed',13,10,'Resident: $'
 left_text       db '  Left-handed',13,10,'Resident: $'
 low_text        db ' bytes conventional',13,10,'$'
 high_text       db ' bytes upper',13,10,'$'
+wheel_yes       db 'Wheel: enabled',13,10,'$'
+wheel_no        db 'Wheel: off',13,10,'$'

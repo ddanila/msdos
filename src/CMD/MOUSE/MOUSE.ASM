@@ -54,11 +54,23 @@ releases        dw 9 dup (0)
 hot_x           dw 0
 hot_y           dw 0
 shape           dw 32 dup (0)
+wheel_count     dw 0
+wheel_x         dw 0
+wheel_y         dw 0
+wheel_cb        db 0
+native_api      db 0
 STATE_SIZE      EQU $-state
 
 defaults        dw 50,50,0
 initial_hand    db 0
-startup         db 7 dup (0)
+scroll_mode     db 0
+scroll_lines    db 1
+startup         db 9 dup (0)
+wheel_wanted    db 0
+wheel_active    db 0
+direct          db 0
+prior74         dd 0
+wheel_pending   db 0
 physical        db 0
 paragraphs      dw 0
 buttons         db 0
@@ -81,7 +93,7 @@ screen_y        dw 199
 serial_port     dw 0                    ; 0: PS/2
 serial_irq      db 0
 old_pic         db 0
-packet          db 3 dup (0)
+packet          db 4 dup (0)
 packet_length   db 0
 
 old33           dd 0
@@ -92,7 +104,7 @@ old_irq         dd 0
 functions       dw reset, show, hide, status, set_position
                 dw press_info, release_info, limit_x, limit_y, set_shape
                 dw set_cursor, motion, set_handler, nothing, nothing
-                dw set_ratio, exclude, nothing, nothing, set_threshold
+                dw set_ratio, exclude, wheel_api, nothing, set_threshold
                 dw swap_handler, state_size_info, save_state, restore_state, no_alternate
                 dw nothing, set_sensitivity, get_sensitivity, nothing, set_page
                 dw get_page, disable, enable, reset, nothing
@@ -138,7 +150,7 @@ other:  cmp     ax,PRIVATE
         call    erase
         mov     visible,-1
         call    hardware_off
-answer: mov     _DX,4D02h
+answer: mov     _DX,4D04h
         xchg    bl,bh
         mov     _BX,bx
         mov     _ES,cs
@@ -164,6 +176,10 @@ reset:  call    erase
         mov     al,initial_hand
         mov     left_hand,al
         xor     ax,ax
+        mov     wheel_count,ax
+        mov     native_api,al
+        mov     wheel_cb,al
+        mov     wheel_pending,al
         mov     hot_x,ax
         mov     hot_y,ax
         mov     si,offset arrow
@@ -222,9 +238,20 @@ shown:  jmp     redraw
 hide:   dec     visible
         jmp     erase
 
+; CuteMouse wheel API. Polling and callback counters are independent.
+wheel_api:
+        mov     _AX,574Dh
+        mov     _BX,0
+        xor     ax,ax
+        mov     al,wheel_active
+        mov     _CX,ax
+        mov     native_api,1
+        ret
+
 ; 03h
 status: mov     bl,buttons
-        mov     bh,0
+        mov     bh,byte ptr wheel_count
+        mov     wheel_count,0
         mov     _BX,bx
         call    rounded
         mov     _CX,cx
@@ -247,6 +274,19 @@ button_info:
         mov     al,buttons
         mov     ah,0
         mov     _AX,ax
+        cmp     bx,0FFFFh
+        jne     ordinary_button
+        cmp     wheel_active,0
+        je      ordinary_button
+        xor     ax,ax
+        xchg    ax,wheel_count
+        mov     _BX,ax
+        mov     ax,wheel_x
+        mov     _CX,ax
+        mov     ax,wheel_y
+        mov     _DX,ax
+        ret
+ordinary_button:
         cmp     bx,2
         jbe     known_button
         xor     bx,bx
@@ -828,6 +868,13 @@ mapped:
         call    moved
 no_motion:
         call    rounded
+        cmp     wheel_pending,0
+        je      no_wheel
+        mov     wheel_pending,0
+        mov     wheel_x,cx
+        mov     wheel_y,dx
+        or      bp,80h
+no_wheel:
         pop     ax
         xor     ah,al                   ; the buttons that changed
         mov     di,2                    ; the event bit of the button
@@ -864,7 +911,8 @@ next_button:
         jne     event_done
         mov     in_handler,1
         mov     bl,buttons
-        mov     bh,0
+        xor     bh,bh
+        xchg    bh,wheel_cb
         mov     si,mickeys_x
         mov     di,mickeys_y
         push    ds
@@ -908,6 +956,29 @@ ps2     proc far
         mov     al,[bp+12]
         mov     cl,[bp+10]
         mov     dl,[bp+8]
+        cmp     wheel_active,0
+        je      ps2_three
+        mov     al,[bp+6]
+        call    scroll
+        mov     al,[bp+12]
+        mov     cl,[bp+10]
+        mov     dl,[bp+8]
+ps2_three:
+        call    ps2_decode
+        pop     es
+        pop     ds
+        pop     di
+        pop     si
+        pop     dx
+        pop     cx
+        pop     bx
+        pop     ax
+        popf
+        pop     bp
+        ret
+ps2     endp
+
+ps2_decode:
         mov     ch,0
         mov     dh,0
         test    al,10h
@@ -926,18 +997,7 @@ y_positive:
 no_overflow:
         and     al,7
         call    event
-        pop     es
-        pop     ds
-        pop     di
-        pop     si
-        pop     dx
-        pop     cx
-        pop     bx
-        pop     ax
-        popf
-        pop     bp
         ret
-ps2     endp
 
 ; Three bytes of 7 bits, the first with bit 6 set. Mice with a third button add
 ; a fourth byte while it is down and once when it goes up.
@@ -1045,10 +1105,16 @@ hardware_on:
         jne     serial_on
         push    cs
         pop     es
+        cmp     wheel_wanted,0
+        je      plain_ps2
+        call    wheel_start
+        jnc     resolution
+plain_ps2:
         mov     ax,0C205h               ; packets of three bytes
         mov     bh,3
         int     15h
         jc      hardware_done
+resolution:
         mov     ax,0C203h               ; 8 counts for a millimetre; the speed
         mov     bh,3                    ; of a serial mouse
         int     15h
@@ -1095,6 +1161,9 @@ hardware_off:
         mov     es,bx
         mov     ax,0C207h
         int     15h
+        cmp     wheel_active,0
+        je      hardware_done
+        call    wheel_stop
         jmp     hardware_done
 serial_off:
         mov     dx,serial_port
@@ -1135,6 +1204,8 @@ serial_line:
         ret
 
 resident_end    label byte
+        include WHEEL.INC
+wheel_end       label byte
 
 ; ---------------------------------------------------------------------------
 ; Installation
@@ -1222,6 +1293,20 @@ right_option:
         mov     requested+3,al
         jmp     changed_option
 not_hand:
+        cmp     al,'w'
+        jne     scroll_option
+        mov     wheel_wanted,1
+        mov     install_only,1
+        jmp     next_argument
+scroll_option:
+        cmp     al,10
+        jb      not_scroll
+        cmp     al,12
+        ja      not_scroll
+        sub     al,10
+        mov     scroll_request,al
+        jmp     changed_option
+not_scroll:
         cmp     al,'e'
         jne     not_low
         mov     force_low,1
@@ -1265,7 +1350,7 @@ query_resident:
         call    resident
         or      bx,bx
         jz      new_driver
-        cmp     dx,4D02h
+        cmp     dx,4D04h
         jne     incompatible
         mov     resident_seg,es
         cmp     operation,'-'
@@ -1283,7 +1368,7 @@ not_status:
         pop     ds
         mov     si,offset startup
         mov     di,offset defaults
-        mov     cx,7
+        mov     cx,9
         rep     movsb
         pop     ds
         xor     ax,ax
@@ -1304,6 +1389,21 @@ incompatible:
         mov     dx,offset other_text
         jmp     fail
 new_driver:
+        cmp     scroll_request,0FFh
+        jne     need_wheel
+        cmp     lines_request,0
+        je      wheel_valid
+need_wheel:
+        cmp     wheel_wanted,0
+        je      bad_argument
+wheel_valid:
+        cmp     wheel_wanted,0
+        je      hardware_valid
+        cmp     use_port,0
+        je      hardware_valid
+        cmp     use_port,3
+        jne     bad_argument
+hardware_valid:
         mov     dx,offset absent_text
         cmp     operation,0
         jne     fail
@@ -1319,9 +1419,13 @@ new_driver:
         call    apply_settings
         mov     si,offset defaults
         mov     di,offset startup
-        mov     cx,7
+        mov     cx,9
         rep     movsb
         mov     paragraphs,(offset resident_end-offset start+100h+15)/16
+        cmp     wheel_wanted,0
+        je      size_ready
+        mov     paragraphs,(offset wheel_end-offset start+100h+15)/16
+size_ready:
         mov     ax,3533h                ; function 00h of another driver
         int     21h
         mov     ax,es
@@ -1474,6 +1578,13 @@ remove: mov     dx,offset absent_text
         mov     al,19h
         call    is_ours
         jne     not_last
+        cmp     es:direct,0
+        je      check_port
+        mov     si,offset wheel_irq
+        mov     al,74h
+        call    is_ours
+        jne     not_last
+check_port:
         mov     di,es:serial_port
         or      di,di
         jz      can_stop
@@ -1719,6 +1830,8 @@ words           db '/?',0,'?'            ; each with its value
                 db '/C1',0,1
                 db '/C2',0,2
                 db '/S',0,'S','/H',0,'H','/V',0,'V','/P',0,'P'
+                db '/WHEEL',0,'w','/LINES:',0,'N'
+                db '/SCROLL:ARROWS',0,11,'/SCROLL:PAGE',0,12,'/SCROLL:OFF',0,10
                 db '/E',0,'e'
                 db '/L',0,'l','/RIGHT',0,'r','/Q',0,'q'
                 db '/STATUS',0,'s','/RESET',0,'d'
@@ -1738,6 +1851,7 @@ help_text       db 'Installs the mouse driver.',13,10,13,10
                 db '      [/S5-100 /H5-100 /V5-100 /P0-3 /L /RIGHT /Q]',13,10
                 db 'MOUSE /STATUS | /RESET | OFF',13,10
                 db '  /S both axes, /H horizontal, /V vertical, /P acceleration',13,10
+                db '  /WHEEL [/SCROLL:ARROWS|PAGE|OFF] [/LINES:1-9]',13,10
                 db '  /E stay in conventional memory',13,10
                 db '  /L left-handed, /RIGHT normal buttons, /Q quiet',13,10
                 db '  /Z       Use only a PS/2 mouse.',13,10

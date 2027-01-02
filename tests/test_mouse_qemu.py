@@ -684,6 +684,45 @@ def ega_shadow(work):
     return 'EGA.SYS register shadow and planar cursor'
 
 
+def wheel(work):
+    lines = ['PROBE', 'MOUSE /Z /WHEEL /SCROLL:ARROWS /LINES:2', 'PROBE',
+             'MOUSE /SCROLL:PAGE /LINES:1', 'PROBE', 'MOUSE OFF', 'PROBE']
+    with Machine(work / 'wheel', lines) as m:
+        def spin(direction):
+            m.command('input-send-event', events=[
+                {'type': 'btn', 'data': {'button': 'wheel-' + direction, 'down': down}}
+                for down in (True, False)])
+        m.probe()
+        old = vectors(m, 0x74, 0x33)
+        m.quit()
+        assert 'installed' in m.probe()
+        spin('up')
+        for _ in range(2):
+            assert m.call(0x16, 0)[0] == 0x4800
+        m.quit()
+        m.probe()
+        spin('down')
+        assert m.call(0x16, 0)[0] == 0x5100
+        assert m.mouse(0x11)[:3] == (0x574d, 0, 1)
+        m.mouse(0x0c, cx=0x80, dx=m.handler, es=m.segment)
+        spin('down')
+        m.wait(lambda: m.calls()[:3], (1, 128, 256))
+        assert m.mouse(3)[1] == 256
+        assert m.mouse(3)[1] == 0
+        spin('up')
+        m.wait(lambda: m.calls()[0], 2)
+        assert m.mouse(5, -1)[1:4] == (65535, 320, 96)
+        assert m.mouse(6, -1)[1] == 0
+        m.send(x=24, press=LEFT)
+        m.wait(m.status, (LEFT, 344, 96))
+        m.quit()
+        assert 'removed' in m.probe()
+        assert vectors(m, 0x74, 0x33) == old
+        m.quit()
+        m.until(b'THE-END')
+    return 'wheel negotiation, key translation, native API and IRQ restoration'
+
+
 def placement(work):
     lines = ['PROBE', 'MOUSE /Z', 'MOUSE /STATUS', 'PROBE', 'MOUSE OFF',
              'MOUSE /E /Z', 'MOUSE /STATUS', 'PROBE', 'MOUSE OFF']
@@ -825,6 +864,7 @@ def main():
                 pool.submit(reboot, work, 'COM2 reboot', 'MOUSE /C2', com2),
                 pool.submit(noisy_mouse, work),
                 pool.submit(other_driver, work),
+                pool.submit(wheel, work),
                 pool.submit(placement, work),
                 pool.submit(settings, work),
                 pool.submit(bad_start, work),
