@@ -39,6 +39,7 @@ xor_mask        dw 7700h
 page_number     dw 0
 handler_mask    dw 0
 handler         dd 0
+alternates      dw 9 dup (0)
 left_hand       db 0
 excluded        db 0                    ; hide the cursor in this rectangle
 exclude_x1      dw 0
@@ -105,8 +106,8 @@ functions       dw reset, show, hide, status, set_position
                 dw press_info, release_info, limit_x, limit_y, set_shape
                 dw set_cursor, motion, set_handler, nothing, nothing
                 dw set_ratio, exclude, wheel_api, nothing, set_threshold
-                dw swap_handler, state_size_info, save_state, restore_state, no_alternate
-                dw nothing, set_sensitivity, get_sensitivity, nothing, set_page
+                dw swap_handler, state_size_info, save_state, restore_state, alternate_set
+                dw alternate_get, set_sensitivity, get_sensitivity, nothing, set_page
                 dw get_page, disable, enable, reset, nothing
                 dw get_language, get_version, nothing, get_maximum
 LAST_FUNCTION   EQU ($-functions)/2-1
@@ -150,7 +151,7 @@ other:  cmp     ax,PRIVATE
         call    erase
         mov     visible,-1
         call    hardware_off
-answer: mov     _DX,4D04h
+answer: mov     _DX,4D05h
         xchg    bl,bh
         mov     _BX,bx
         mov     _ES,cs
@@ -195,6 +196,9 @@ reset:  call    erase
         mov     cursor_kind,ax
         mov     page_number,ax
         mov     handler_mask,ax
+        mov     di,offset alternates
+        mov     cx,9
+        rep     stosw
         mov     excluded,al
         mov     in_handler,al           ; the last one may not have returned
         mov     di,offset presses
@@ -427,10 +431,7 @@ restore_state:
         pop     ds
         jmp     moved
 
-; 18h: there are no alternate handlers; 19h leaves the registers alone
-no_alternate:
-        mov     _AX,0FFFFh
-        ret
+        include ALTERNATE.INC
 
 ; 1Ah and 1Bh
 set_sensitivity:
@@ -904,8 +905,8 @@ next_button:
         cmp     bx,18
         jb      each_button
 
-        mov     ax,bp
-        test    ax,handler_mask
+        call    choose_handler
+        test    ax,ds:[bp]
         jz      event_done
         cmp     in_handler,0
         jne     event_done
@@ -916,7 +917,7 @@ next_button:
         mov     si,mickeys_x
         mov     di,mickeys_y
         push    ds
-        call    handler
+        call    dword ptr ds:[bp+2]
         cli                             ; it may have allowed interrupts
         cld
         pop     ds
@@ -1350,7 +1351,7 @@ query_resident:
         call    resident
         or      bx,bx
         jz      new_driver
-        cmp     dx,4D04h
+        cmp     dx,4D05h
         jne     incompatible
         mov     resident_seg,es
         cmp     operation,'-'

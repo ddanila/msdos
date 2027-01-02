@@ -350,6 +350,31 @@ def check_graphics(m, mode, width, height, colour):
     m.call(0x10, 3)
 
 
+def check_alternates(m):
+    m.mouse(0)
+    addr = dict(es=m.segment, dx=m.handler)
+    original, = struct.unpack('<H', m.memory(0x40, 0x17, 2))
+    assert m.mouse(0x18, cx=1, **addr)[0] == 0xffff
+    for mask in (0x21, 0x41, 0x81):
+        assert m.mouse(0x18, cx=mask, **addr)[0] == 0x18
+        assert m.mouse(0x19, cx=mask)[1:4] == (m.segment, mask, m.handler)
+    assert m.mouse(0x18, cx=0x61, **addr)[0] == 0xffff
+    m.mouse(0x0c, cx=1, **addr)
+    m.poke(m.segment, m.record, 0)
+    for count, (flags, mask) in enumerate(((1, 33), (2, 33), (4, 65), (8, 129), (6, 1)), 1):
+        m.poke(0x40, 0x17, (original & 0xfff0) | flags)
+        m.send(x=8)
+        m.wait(lambda: m.calls()[:2], (count, mask))
+    m.poke(0x40, 0x17, original)
+    assert m.mouse(0x18, cx=0x22, **addr)[0] == 0x18
+    assert m.mouse(0x19, cx=0x21)[2] == 0
+    assert m.mouse(0x18, cx=0x22)[0] == 0x18
+    assert m.mouse(0x19, cx=0x22)[2] == 0
+    assert m.mouse(0x18, **addr)[0] == 0x18
+    m.mouse(0)
+    assert m.mouse(0x19, cx=0x81)[2] == 0
+
+
 def check_functions(machine):
     """What does not depend on the kind of mouse."""
     # Limits
@@ -545,6 +570,7 @@ def session(work, name, options, arguments, found, kind, irq, functions):
         assert found in text and 'FAILED' not in text, text
         check_hardware(machine, kind, irq)
         check_cursor_lifetime(machine)
+        check_alternates(machine)
         if functions:
             check_functions(machine)
         machine.quit()
