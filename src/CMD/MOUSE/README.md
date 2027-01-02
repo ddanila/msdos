@@ -10,7 +10,7 @@ the DOS mouse drivers with open source that we found are all under the GPL.
 
 Without a switch it looks for a PS/2 mouse (through the BIOS, INT 15h/C2h),
 then for a serial mouse on COM1 and COM2. `/Z` uses only PS/2, `/C1` and `/C2`
-only that port. `OFF` removes the driver. It keeps 5,504 bytes including the DOS memory block header; `LH MOUSE`
+only that port. `OFF` removes the driver. It keeps 5,888 bytes including the DOS memory block header; `LH MOUSE`
 puts that into upper memory.
 
 Looking for a serial mouse sends a reset to COM1 and COM2. If something else
@@ -47,7 +47,6 @@ EGA.SYS and its register interface for custom register settings. Without
 it the driver restores BIOS defaults. Direct writes to write-only EGA
 registers cannot be tracked. Hide the pointer during operations that rely
 on video latches, and before changing the layout directly (e.g. Mode X).
-There is no renderer for Hercules or extended VESA modes.
 
 ## What is missing
 - Functions 0Dh and 0Eh (light pen) do nothing.
@@ -116,3 +115,17 @@ on systems with a floppy controller. The driver refuses an unmasked IRQ.
 three-button extension. `/MSC` selects Mouse Systems or compatible Genius
 five-byte data (1200 8N2). This explicit selection assumes a passive mouse
 on the selected port and does not require an identification byte.
+
+## Optional video modes
+
+Install with `/HERC` for Hercules 720×348 graphics. Set BIOS data byte
+0040:0049 to 6 for page 0 or 5 for page 1, then reset the mouse. These
+values overlap CGA modes, so leave this option off on CGA.
+
+Install with `/VESA` before setting banked 8-bit mode 101h, 103h or 105h
+through INT 10h/4F02h. The driver requires a Bochs-compatible DISPI
+adapter with a readable and writable 64 KiB window at A000 and 64 KiB
+granularity. It verifies the pitch and dimensions and restores the bank
+after drawing. This avoids BIOS calls in the mouse interrupt. Unsupported
+VBE layouts get input only. With wheel and both video options the resident
+block measures 6,736 bytes.

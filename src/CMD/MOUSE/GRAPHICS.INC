@@ -60,6 +60,22 @@ empty_axis:
 
 ; ES points at the BIOS data area. Only touch known framebuffer layouts.
 draw_graphics:
+        cmp     vbe_mode,1
+        jne     not_vbe
+        mov     al,0FFh
+        jmp     supported
+not_vbe:
+        cmp     screen_x,719
+        jne     not_herc
+        mov     video_mode,7
+        mov     ax,0B000h
+        cmp     byte ptr es:[49h],5
+        jne     mono_page
+        mov     ax,0B800h
+mono_page:
+        mov     mono_segment,ax
+        jmp     position_shape
+not_herc:
         mov     al,es:[49h]
         cmp     al,13h
         je      supported
@@ -97,7 +113,8 @@ position_shape:
         mov     last_x,cx
         mov     last_y,dx
         mov     ax,cx
-        mov     dx,640
+        mov     dx,screen_x
+        inc     dx
         cmp     round_x,0FFFFh
         je      full_width
         shr     ax,1
@@ -141,6 +158,8 @@ erase_graphics:
 raster:
         push    si
         push    bp
+        cmp     video_mode,0FFh
+        je      vbe_raster
         cmp     video_mode,13h
         jne     packed
         mov     ax,0A000h
@@ -160,6 +179,19 @@ vga_row:
         shl     dx,cl
         mov     cx,span
 vga_pixel:
+        call    colour_pixel
+        loop    vga_pixel
+        add     di,320
+        sub     di,span
+        add     si,2
+        dec     bp
+        jnz     vga_row
+raster_done:
+        pop     bp
+        pop     si
+        ret
+
+colour_pixel:
         push    ax
         mov     al,es:[di]
         cmp     drawn,0
@@ -187,17 +219,9 @@ vga_next:
         shl     dx,1
         inc     di
         inc     bx
-        loop    vga_pixel
-        add     di,320
-        sub     di,span
-        add     si,2
-        dec     bp
-        jnz     vga_row
-raster_done:
-        pop     bp
-        pop     si
         ret
 
+mono_segment    dw 0
 ; At most five bytes per row in 2-bit CGA, three for a single bit plane.
 video_mode      db 0
 row_bytes       dw 0
@@ -210,9 +234,15 @@ packed:
         je      masks_ready
         call    align_masks
 masks_ready:
+        cmp     video_mode,7
+        jne     other_packed
+        mov     ax,mono_segment
+        jmp     short cga_segment
+other_packed:
         cmp     video_mode,6
         ja      planar
 cga:    mov     ax,0B800h
+cga_segment:
         mov     es,ax
         xor     si,si
         xor     bx,bx
@@ -234,7 +264,7 @@ cga_restore:
         mov     ah,al
         xor     al,painted[bx]
         cmp     video_mode,6
-        je      cga_merge
+        jae     cga_merge
         mov     dl,al
         and     al,55h
         and     dl,0AAh
@@ -277,6 +307,19 @@ align_row:
         mov     ax,bp
         cmp     video_mode,6
         jbe     banked
+        cmp     video_mode,7
+        jne     ega_pitch
+        shr     ax,1
+        shr     ax,1
+        mov     dx,90
+        mul     dx
+        mov     dx,bp
+        mov     cl,13
+        shl     dx,cl
+        and     dx,6000h
+        add     ax,dx
+        jmp     short even_row
+ega_pitch:
         mov     dx,80
         cmp     video_mode,0Dh
         jne     pitch_known

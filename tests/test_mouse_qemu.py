@@ -124,6 +124,10 @@ class Machine:
         self.serial.sendall(struct.pack('<c3H', b'W', segment, offset, word))
         assert self.take(1) == b'W'
 
+    def port(self, address, value=0xffff):
+        self.serial.sendall(struct.pack('<cHH', b'V', address, value))
+        return self.take(1)[0]
+
     def pixels(self, x, y, fill=None):
         self.serial.sendall(struct.pack('<cBBHHB', b'G', 13 if fill is None else 12, 0, x, y, fill or 0))
         result = self.take(400) if fill is None else None
@@ -286,10 +290,7 @@ def check_cursor_state(m):
 
 
 def check_registers(m, shadow=False):
-    def port(address, value=0xffff):
-        m.serial.sendall(struct.pack('<cHH', b'V', address, value))
-        return m.take(1)[0]
-
+    port = m.port
     m.call(0x10, 0x12)
     m.mouse(0)
     # Use non-BIOS settings including write mode 2, read mode 1 and XOR.
@@ -833,6 +834,88 @@ def mouseman(work):
     return 'MouseMan three-button extension on COM4'
 
 
+def check_hercules(m):
+    # Map VGA plane 0 onto each monochrome page. Exercise physical
+    # addresses for all four scanline banks, including the final row.
+    for bios, segment, window in ((6, 0xb000, 9), (5, 0xb800, 13)):
+        m.call(0x10, 0x12)
+        m.port(0x3ce, 6)
+        m.port(0x3cf, window)
+        m.poke(0x40, 0x49, bios | 0x5000)
+        m.mouse(0)
+        assert m.mouse(0x26)[2:4] == (719, 347)
+        m.mouse(4, cx=718, dx=342)
+        m.mouse(1)
+        for y in range(344, 348):
+            offset = (y % 4) * 8192 + (y // 4) * 90 + 89
+            assert m.memory(segment, offset, 1) == b'\x01', (bios, y)
+        m.mouse(2)
+        assert m.memory(segment, offset, 1) == b'\x00'
+    m.call(0x10, 3)
+
+
+def check_blinking(m):
+    def cursor():
+        values = []
+        for register in (10, 11, 14, 15):
+            m.port(0x3d4, register)
+            values.append(m.port(0x3d5))
+        return values
+    m.call(0x10, 3)
+    m.call(0x10, 0x0200, dx=0x0307)
+    m.mouse(0)
+    old = cursor()
+    m.mouse(10, 1, 5, 7)
+    m.mouse(1)
+    assert cursor() == [5, 7, 3, 232], cursor()
+    m.mouse(2)
+    assert cursor() == old, (cursor(), old)
+    m.mouse(0)
+    m.call(0x10, 0x1112)
+    assert m.mouse(0x26)[3] == 399
+    m.call(0x10, 3)
+
+
+def extended_video(work):
+    with Machine(work / 'extended', ['MOUSE /Z /VESA /HERC /WHEEL', 'MOUSE /STATUS', 'PROBE', 'MOUSE OFF']) as m:
+        text = m.probe()
+        check_hercules(m)
+        check_blinking(m)
+        size = int(re.search(r'Resident: (\d+)', text)[1])
+        assert size <= 8192, size
+        for mode, width, height in ((0x101, 640, 480), (0x103, 800, 600), (0x105, 1024, 768)):
+            assert m.call(0x10, 0x4f02, bx=mode)[0] == 0x4f
+            m.mouse(0)
+            limit = m.mouse(0x26)[2:4]
+            assert limit == (width-1, height-1), (mode, limit)
+            # Straddle the first 64K window boundary. Start in a different
+            # bank so a missing bank restore cannot go unnoticed.
+            y, x = divmod(65536, width)
+            x, y = (x-8, y) if x else (0, y-1)
+            m.mouse(4, cx=x, dx=y)
+            def bank(n):
+                assert m.call(0x10, 0x4f05, dx=n)[0] == 0x4f
+            bank(2)
+            m.mouse(1)
+            assert m.call(0x10, 0x4f05, bx=0x100)[3] == 2
+            offset = (y+2)*width + x+1
+            bank(offset >> 16)
+            assert m.memory(0xa000, offset & 65535, 1) == b'\xff', mode
+            m.mouse(2)
+            assert m.memory(0xa000, offset & 65535, 1) == b'\0'
+            m.mouse(4, cx=width-2, dx=height-3)
+            m.mouse(1)
+            bank((width*height-1) >> 16)
+            assert m.memory(0xa000, (width*height-1) & 65535, 1) == b'\xff'
+            m.mouse(2)
+        m.call(0x10, 3)
+        m.mouse(0)
+        assert m.mouse(0x26)[2:4] == (639, 199)
+        m.quit()
+        assert 'removed' in m.until(b'THE-END')
+    return 'banked VBE 101h/103h/105h and extended footprint (%d bytes)' % size
+
+
 def systems_mouse(work):
     with tempfile.TemporaryDirectory(dir='/tmp') as tmp, socket.socket(socket.AF_UNIX) as listener:
         path = tmp + '/com3'
@@ -929,6 +1012,7 @@ def main():
                 pool.submit(session, work, 'COM2 found by itself', '', (*com2, '-machine', 'pc,i8042=off'), 'installed for a serial mouse', 2, 3, False),
                 pool.submit(reboot, work, 'PS2 reboot', 'LH MOUSE', ()),
                 pool.submit(reboot, work, 'COM2 reboot', 'MOUSE /C2', com2),
+                pool.submit(extended_video, work),
                 pool.submit(mouseman, work),
                 pool.submit(systems_mouse, work),
                 pool.submit(noisy_mouse, work),

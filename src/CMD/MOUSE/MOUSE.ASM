@@ -83,6 +83,11 @@ saved_cell      dw 0
 suspended       db 0                    ; the video mode is being changed
 in_handler      db 0
 
+hercules        db 0
+use_vesa        db 0
+vbe_mode        db 0                    ; 1 supported, 2 unknown layout
+requested_mode  dw 0
+bios_op         db 0
 graphics        db 0                    ; set by geometry
 columns         dw 80
 cell_shift      db 3
@@ -157,7 +162,7 @@ other:  cmp     ax,PRIVATE
         cmp     serial_port,0
         je      answer
         call    restore_line
-answer: mov     _DX,4D06h
+answer: mov     _DX,4D08h
         xchg    bl,bh
         mov     _BX,bx
         mov     _ES,cs
@@ -344,10 +349,9 @@ set_cursor:
         mov     xor_mask,dx
         jmp     draw
 blinking:
-        mov     ch,cl                   ; first and last line of the cursor
+        mov     ch,cl
         mov     cl,dl
-        mov     ah,1
-        int     10h
+        mov     and_mask,cx             ; requested CRTC shape
         jmp     draw
 
 ; 0Bh
@@ -546,7 +550,23 @@ own_limits:
 measure:
         mov     ax,40h
         mov     es,ax
+        cmp     vbe_mode,1
+        je      vbe_measure
         mov     al,es:[49h]
+        cmp     hercules,0
+        je      standard_bios
+        cmp     al,5
+        je      mono_graphics
+        cmp     al,6
+        jne     standard_bios
+mono_graphics:
+        mov     graphics,1
+        mov     round_x,0FFFFh
+        mov     round_y,0FFFFh
+        mov     screen_x,719
+        mov     screen_y,347
+        ret
+standard_bios:
         cmp     al,7
         je      text_mode
         cmp     al,3
@@ -651,6 +671,8 @@ draw:   cmp     visible,0
         jne     draw_done
         cmp     suspended,0
         jne     draw_done
+        cmp     vbe_mode,2
+        je      draw_done
         call    geometry
         cmp     excluded,0
         je      not_excluded
@@ -697,10 +719,62 @@ segment_known:
         mov     drawn,1
 draw_done:
         ret
+; Save the original cursor position and BIOS shape. Avoid changing
+; the application's BIOS cursor data when displaying the mouse.
+cursor_port     dw 0
+cursor_shape    dw 0
+cursor_pos      dw 0
 draw_blinking:
+        mov     dx,es:[63h]
+        mov     cursor_port,dx
+        mov     ax,es:[60h]
+        mov     cursor_shape,ax
+        cmp     adapter,2
+        jne     read_position
+        mov     al,0Ah
+        call    read_crtc
+        mov     byte ptr cursor_shape+1,al
+        mov     al,0Bh
+        call    read_crtc
+        mov     byte ptr cursor_shape,al
+read_position:
+        mov     al,0Eh
+        call    read_crtc
+        mov     byte ptr cursor_pos+1,al
+        mov     al,0Fh
+        call    read_crtc
+        mov     byte ptr cursor_pos,al
+        mov     drawn,3
+        mov     cx,and_mask
         shr     di,1
-        mov     dx,es:[63h]             ; the CRT controller
         mov     bx,di
+        jmp     short write_cursor
+read_crtc:
+        out     dx,al
+        inc     dx
+        in      al,dx
+        dec     dx
+        ret
+erase_blinking:
+        mov     drawn,0
+        push    bx
+        push    cx
+        push    dx
+        mov     dx,cursor_port
+        mov     cx,cursor_shape
+        mov     bx,cursor_pos
+        call    write_cursor
+        pop     dx
+        pop     cx
+        pop     bx
+        ret
+write_cursor:
+        mov     al,0Ah
+        mov     ah,ch
+        call    out_crtc
+        mov     al,0Bh
+        mov     ah,cl
+        call    out_crtc
         mov     al,0Eh
         mov     ah,bh
         call    out_crtc
@@ -719,6 +793,8 @@ erase:  cmp     drawn,0
         je      erase_done
         cmp     drawn,2
         je      erase_graphics
+        cmp     drawn,3
+        je      erase_blinking
         mov     drawn,0
         les     di,drawn_at
         mov     ax,drawn_cell
@@ -757,12 +833,30 @@ top_ok: mov     pos_y,ax
 
 ; A new video mode clears the screen, and our cursor with it.
 int10   proc far
+        cmp     cs:suspended,0
+        jne     pass_video
+        cmp     ah,11h
+        je      new_mode
+        cmp     ah,5
+        je      new_mode
+        cmp     ax,4F06h
+        jne     video_set
+        cmp     cs:vbe_mode,0
+        je      pass_video
+        jmp     short new_mode
+video_set:
         or      ah,ah
         jz      new_mode
         cmp     ax,4F02h
         je      new_mode
+pass_video:
         jmp     cs:old10
 new_mode:
+        mov     cs:bios_op,ah
+        cmp     ax,4F02h
+        jne     save_video_args
+        mov     cs:requested_mode,bx
+save_video_args:
         push    ax
         push    di
         push    ds
@@ -789,6 +883,26 @@ new_mode:
         push    cs
         pop     ds
         cld
+        cmp     bios_op,5
+        je      mode_ready
+        cmp     bios_op,11h
+        je      mode_ready
+        cmp     bios_op,0
+        je      legacy_mode
+        cmp     ax,004Fh
+        jne     mode_ready
+        mov     vbe_mode,2
+        cmp     use_vesa,0
+        je      mode_ready
+        push    si
+        push    bp
+        call    vbe_probe
+        pop     bp
+        pop     si
+        jmp     short mode_ready
+legacy_mode:
+        mov     vbe_mode,0
+mode_ready:
         mov     suspended,0
         call    geometry                ; also while the cursor is hidden
         call    draw
@@ -1262,6 +1376,8 @@ restore_line:
 resident_end    label byte
         include WHEEL.INC
 wheel_end       label byte
+        include VESA.INC
+extended_end    label byte
 
 ; ---------------------------------------------------------------------------
 ; Installation
@@ -1345,6 +1461,16 @@ right_option:
         mov     requested+3,al
         jmp     changed_option
 not_hand:
+        cmp     al,'v'
+        jne     try_herc
+        mov     use_vesa,1
+        jmp     only_install
+try_herc:
+        cmp     al,'h'
+        jne     try_wheel
+        mov     hercules,1
+        jmp     only_install
+try_wheel:
         cmp     al,'w'
         jne     scroll_option
         mov     wheel_wanted,1
@@ -1411,7 +1537,7 @@ query_resident:
         call    resident
         or      bx,bx
         jz      new_driver
-        cmp     dx,4D06h
+        cmp     dx,4D08h
         jne     incompatible
         mov     resident_seg,es
         cmp     operation,'-'
@@ -1495,6 +1621,10 @@ serial_valid:
         je      size_ready
         mov     paragraphs,(offset wheel_end-offset start+100h+15)/16
 size_ready:
+        cmp     use_vesa,0
+        je      selected_size
+        mov     paragraphs,(offset extended_end-offset start+100h+15)/16
+selected_size:
         mov     ax,3533h                ; function 00h of another driver
         int     21h
         mov     ax,es
@@ -1917,6 +2047,7 @@ words           db '/?',0,'?'            ; each with its value
                 db '/C2',0,2,'/C3',0,3,'/C4',0,4
                 db '/IRQ',0,'I','/MS',0,21,'/MSC',0,22,'/LOGI',0,23
                 db '/S',0,'S','/H',0,'H','/V',0,'V','/P',0,'P'
+                db '/HERC',0,'h','/VESA',0,'v'
                 db '/WHEEL',0,'w','/LINES:',0,'N'
                 db '/SCROLL:ARROWS',0,11,'/SCROLL:PAGE',0,12,'/SCROLL:OFF',0,10
                 db '/E',0,'e'
@@ -1938,6 +2069,7 @@ help_text       db 'Installs the mouse driver.',13,10,13,10
                 db '      [/S5-100 /H5-100 /V5-100 /P0-3 /L /RIGHT /Q]',13,10
                 db 'MOUSE /STATUS | /RESET | OFF',13,10
                 db '  /S both axes, /H horizontal, /V vertical, /P acceleration',13,10
+                db '  /HERC Hercules graphics, /VESA banked Bochs VBE',13,10
                 db '  /WHEEL [/SCROLL:ARROWS|PAGE|OFF] [/LINES:1-9]',13,10
                 db '  /E stay in conventional memory',13,10
                 db '  /L left-handed, /RIGHT normal buttons, /Q quiet',13,10
