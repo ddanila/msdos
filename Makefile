@@ -57,11 +57,11 @@ help:
 	    '  doctor         Check host tools, assembler and submodules' \
 	    '  all            Build the system (default)' \
 	    '  deploy         Build out/floppy.img' \
-	    '  test-other     Run the tests that are in no other run (use -j4)' \
 	    '  extras-floppy  Build out/floppy-extras.img: minimal plus memory managers, MEM, MOUSE, LFN' \
 	    '  run-boot       Deploy and boot the floppy in QEMU' \
 	    '  distribution   Build the installation disk set' \
-	    '  test           Run the integration suite' \
+	    '  test           Run the complete suite; CI runs it in the groups test-main,' \
+	    '                 test-commands, test-devices, test-other, test-ru, test-baltic*' \
 	    '  test-fast      Run the short checks used by CI' \
 	    '  help-tests     List individual test targets' \
 	    '  clean          Remove build products' \
@@ -687,6 +687,16 @@ test-fc-qemu: deploy $(KVIKDOS_SOFT_BIN)
 test: test-check-style
 test-check-style:
 	python3 tests/test_check_style.py
+	python3 tests/test_all_tests_run.py
+
+# The layout of the linked system files.
+test: test-layouts
+.PHONY: test-layouts
+test-layouts: deploy
+	python3 tests/test_dos_dispatch_tables.py
+	python3 tests/test_emm_error_owner.py
+	python3 tests/test_himem_bootstrap_layout.py
+	python3 tests/test_umb_composition_inputs.py
 
 test-choice: $(CHOICE_OUT) $(KVIKDOS_SOFT_BIN)
 	bash tests/test_choice.sh
@@ -860,6 +870,7 @@ test-defrag-fat16-qemu: deploy
 test-memmaker-qemu: deploy
 	bash tests/test_memmaker_qemu.sh
 	bash tests/test_memmaker_optimizer_qemu.sh
+	bash tests/test_memmaker_windows_qemu.sh
 
 test-mem-page-qemu: deploy
 	python3 tests/test_mem_page_qemu.py
@@ -910,7 +921,7 @@ test-format-parallel: deploy
 	for JOB in "vlabel:$$P1" "s:$$P2" "b:$$P3" "720k:$$P4" "1200k:$$P5" "360k:$$P6" "undoc:$$P7" "2880k:$$P8"; do \
 	    NAME=$${JOB%%:*}; PID=$${JOB##*:}; \
 	    if wait $$PID; then echo "  PASS group: $$NAME"; \
-	    else echo "  FAIL group: $$NAME (see out/format-parallel-$$NAME.log)"; FAIL=$$((FAIL+1)); fi; \
+	    else echo "  FAIL group: $$NAME"; cat $(OUT)/format-parallel-$$NAME.log; FAIL=$$((FAIL+1)); fi; \
 	done; \
 	echo "=== FORMAT parallel done: $$FAIL group(s) failed ==="; \
 	exit $$FAIL
@@ -1580,8 +1591,9 @@ test-lfn-stress-qemu: deploy lfn
 
 test: lfn test-lfn-qemu test-lfn-stress-qemu
 
-# The long locale tests in groups of similar length. "make test" includes them;
-# CI runs each group in a job of its own, and test-main for the rest.
+# The complete suite in groups that take up to half an hour each. CI runs each
+# group in a job of its own, and test-main for the rest. A new test belongs in
+# one of them; see also tests/run-by-hand.txt.
 TEST_RU := \
     test-ru-contract test-ru-country-qemu test-ru-country-records test-ru-cpi \
     test-ru-display-qemu test-ru-files-qemu test-ru-font-sources \
@@ -1602,16 +1614,64 @@ TEST_BALTIC := \
     test-baltic-font-sources test-baltic-install-qemu \
     test-baltic-installed-resources-qemu test-baltic-installed-workflows-qemu \
     test-baltic-text-qemu
-.PHONY: test-main test-ru test-baltic-resources test-baltic-country \
-    test-baltic-keyboard test-baltic
+TEST_COMMANDS := \
+    test-sys test-help-qemu test-more-paging-qemu test-misc-qemu \
+    test-graphics-print-qemu test-graftabl-qemu test-fastopen-cache-qemu \
+    test-mode-redirect-qemu test-keyb-layout-qemu test-country-matrix-qemu \
+    test-setver-qemu test-doskey-qemu test-share-nlsfunc-exe2bin test-backup-restore \
+    test-append test-format test-label test-fdisk test-recover \
+    test-assign-subst-join test-debug-qemu test-edlin-qemu test-chkdsk-fix \
+    test-prompt-yesno test-screen-expect test-select
+TEST_DEVICES := \
+    test-drivers-qemu test-ansi-driver-qemu test-display-chain-qemu \
+    test-driver-sys-qemu test-driver-geometry-qemu test-printer-driver-qemu \
+    test-print-spooler-qemu test-smartdrv-flush-qemu test-smartdrv-dos6-qemu \
+    test-config-state-qemu test-config-switches-qemu test-config-stacks-qemu \
+    test-config-dos-qemu test-config-ifs-qemu test-config-multitrack-qemu \
+    test-hardware-matrix test-loadhigh-qemu test-devicehigh-qemu \
+    test-installhigh-qemu test-ifsfunc-filesys-qemu test-emm386-qemu \
+    test-int21-file-memory-qemu test-int21-path-errors-qemu test-int21-system-qemu \
+    test-int21-fcb-qemu test-int21-compat-qemu test-int21-console-qemu \
+    test-int21-process-qemu test-int21-tsr-qemu test-int21-media-qemu \
+    test-int21-readonly-media-qemu test-dos-interrupt-qemu \
+    test-dos-async-interrupt-qemu test-root-exhaustion-qemu \
+    test-disk-exhaustion-qemu
+# The internals of DOS, and tests that are in no other group.
+TEST_OTHER := \
+    test-bios-ansi-tables-qemu test-bios-buffer-capacity-qemu \
+    test-bios-character-requests-qemu test-bios-dispatch-hma-qemu \
+    test-bios-early-boot-qemu test-bios-high-payload test-bios-high-rom-qemu \
+    test-bios-low-boot-qemu test-bios-payload-qemu test-bios-rebase-qemu \
+    test-bios-rebase-scan-qemu test-bios-service-crossings \
+    test-bios-share-tables-qemu test-bios-tail-boot-qemu test-bios-umb-io-qemu \
+    test-bios-upper-tables-qemu test-command-critical-split-qemu \
+    test-command-int2e-owner-qemu test-command-resident-binding-qemu \
+    test-command-step-qemu test-compat-bpb-qemu test-config-menu-input-qemu \
+    test-config-menu-qemu test-config-numlock-qemu test-copy-policy-qemu \
+    test-dos-sda-qemu test-emm-init-phases test-emm-xms-owner-qemu \
+    test-emm386-frames-qemu test-high-cds-qemu test-mirror-unformat-qemu \
+    test-move-block-abi-qemu test-move-block-cleanup-qemu test-msd-qemu \
+    test-qemu-near-call-wrap test-smartdrv-runtime-qemu test-startup-keys-qemu \
+    test-sys-hdd-qemu test-umb-subpage-discovery-qemu test-umb-subpage-mapping-qemu \
+    test-undelete-qemu test-xcopy-dos6-qemu test-xms-allocator-owner-qemu \
+    test-xms-emm-mode-qemu test-xms-entry-handoff-qemu
+TEST_GROUPS := test-ru test-baltic-resources test-baltic-country \
+    test-baltic-keyboard test-baltic test-commands test-devices test-other
+TEST_GROUPED := $(TEST_RU) $(TEST_BALTIC_RESOURCES) $(TEST_BALTIC_COUNTRY) \
+    $(TEST_BALTIC_KEYBOARD) $(TEST_BALTIC) $(TEST_COMMANDS) $(TEST_DEVICES) $(TEST_OTHER)
+.PHONY: test-main $(TEST_GROUPS)
+$(TEST_COMMANDS) $(TEST_DEVICES) $(TEST_OTHER): | deploy
+test: $(TEST_GROUPED)
 test-ru: $(TEST_RU)
 test-baltic-resources: $(TEST_BALTIC_RESOURCES)
 test-baltic-country: $(TEST_BALTIC_COUNTRY)
 test-baltic-keyboard: $(TEST_BALTIC_KEYBOARD)
 test-baltic: $(TEST_BALTIC)
+test-commands: $(TEST_COMMANDS)
+test-devices: $(TEST_DEVICES)
+test-other: $(TEST_OTHER)
 test-main:
-	$(MAKE) test $(addprefix -o ,$(TEST_RU) $(TEST_BALTIC_RESOURCES) $(TEST_BALTIC_COUNTRY) \
-	    $(TEST_BALTIC_KEYBOARD) $(TEST_BALTIC))
+	$(MAKE) test $(addprefix -o ,$(TEST_GROUPED))
 
 # What CI runs for a push or a pull request: the checks without an emulator,
 # a few DOS boots, and a short LFN stress run.
@@ -1635,36 +1695,13 @@ TEST_FAST := test-first-environment-qemu test-config-set-qemu test-baltic-countr
     test-utility-parser-coverage-manifest test-vc-memory-report
 TEST_FAST += test-label test-int21-file-memory-qemu test-int21-path-errors-qemu \
     test-lfn-qemu test-lfn-stress-qemu
-TEST_FAST += test-check-style
+TEST_FAST += test-check-style test-layouts
 .PHONY: test-fast
 test-fast: LFN_STRESS = --seeds 1 --steps 120
 # Wait for the build: some of these tests read files that it writes.
 $(TEST_FAST): | $(KVIKDOS_SOFT_BIN) deploy
 test-fast: $(TEST_FAST) lfn
 	bash tests/run_tests.sh
-
-# Tests that neither "make test" nor CI runs. Use -j4; they take a few minutes.
-TEST_OTHER := \
-    test-bios-ansi-tables-qemu test-bios-buffer-capacity-qemu \
-    test-bios-character-requests-qemu test-bios-dispatch-hma-qemu \
-    test-bios-early-boot-qemu test-bios-high-payload test-bios-high-rom-qemu \
-    test-bios-low-boot-qemu test-bios-payload-qemu test-bios-rebase-qemu \
-    test-bios-rebase-scan-qemu test-bios-service-crossings \
-    test-bios-share-tables-qemu test-bios-tail-boot-qemu test-bios-umb-io-qemu \
-    test-bios-upper-tables-qemu test-command-critical-split-qemu \
-    test-command-int2e-owner-qemu test-command-resident-binding-qemu \
-    test-command-step-qemu test-compat-bpb-qemu test-config-menu-input-qemu \
-    test-config-menu-qemu test-config-numlock-qemu test-copy-policy-qemu \
-    test-dos-sda-qemu test-emm-init-phases test-emm-xms-owner-qemu \
-    test-emm386-frames-qemu test-high-cds-qemu test-mirror-unformat-qemu \
-    test-move-block-abi-qemu test-move-block-cleanup-qemu test-msd-qemu \
-    test-qemu-near-call-wrap test-smartdrv-runtime-qemu test-startup-keys-qemu \
-    test-sys-hdd-qemu test-umb-subpage-discovery-qemu test-umb-subpage-mapping-qemu \
-    test-undelete-qemu test-xcopy-dos6-qemu test-xms-allocator-owner-qemu \
-    test-xms-emm-mode-qemu test-xms-entry-handoff-qemu
-.PHONY: test-other
-$(TEST_OTHER): | deploy
-test-other: $(TEST_OTHER)
 
 test-lfn-qemu: lfn
 	bash tests/test_lfn_qemu.sh

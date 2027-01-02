@@ -30,7 +30,7 @@ def main():
     if len(pipe) != 1:
         raise ValueError("expected one complete ResPipeOff procedure")
     (work / "PIPEOFF.INC").write_text(pipe[0] + "\n")
-    equates = (ROOT / "src/CMD/COMMAND/comequ.asm").read_text()
+    equates = (ROOT / "src/CMD/COMMAND/COMEQU.ASM").read_text()
     flags = []
     for name in ("initINIT", "initSpecial", "initCtrlC"):
         found = re.findall(rf"(?im)^{name}\s+equ\s+[^;\r\n]+", equates)
@@ -50,7 +50,7 @@ def main():
         flags += " -DWRONG_PIPE_OWNER"
     run(ROOT / "bin/jwasm-masm", flags, "probe.asm,probe.obj;", cwd=work)
     run(ROOT / "bin/wlink", "probe.obj,probe.exe,probe.map;", cwd=work)
-    run(ROOT / "bin/exe2bin", "probe.exe", "probe.com", cwd=work)
+    run(ROOT / "bin/exe2bin", "PROBE.EXE", "probe.com", cwd=work)
     image = work / "boot.img"
     shutil.copyfile(args.image, image)
     env = dict(os.environ, MTOOLS_SKIP_CHECK="1", MTOOLS_NO_VFAT="1")

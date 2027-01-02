@@ -12,7 +12,6 @@ MODE=${DOS_ASYNC_MODE:-LOW}
 MODE_LC=$(printf '%s' "$MODE" | tr '[:upper:]' '[:lower:]')
 BOOT_IMG="$OUT/floppy-dos-async-interrupt-$MODE_LC.img"
 PROBE_COM="$OUT/dosasync.com"
-HIMEM="$OUT/dos-async-himem.sys"
 SERIAL_LOG="$OUT/dos-async-interrupt-$MODE_LC.log"
 QEMU_LOG="$OUT/dos-async-interrupt-$MODE_LC-qemu.log"
 
@@ -33,9 +32,6 @@ nasm -f bin "$REPO_ROOT/tests/dos_async_interrupt_probe.asm" -o "$PROBE_COM"
 export MTOOLS_NO_VFAT=1 MTOOLS_SKIP_CHECK=1
 mcopy -o -i "$BOOT_IMG" "$PROBE_COM" ::DOSASYNC.COM
 if [[ "$MODE" == HIGH ]]; then
-    "$REPO_ROOT/bin/jwasm-bin" -Fo"$HIMEM" \
-        "$REPO_ROOT/src/DEV/HIMEM/HIMEM.ASM"
-    mcopy -o -i "$BOOT_IMG" "$HIMEM" ::HIMEM.SYS
     {
         printf 'DEVICE=A:\\HIMEM.SYS\r\n'
         printf 'DOS=HIGH\r\n'

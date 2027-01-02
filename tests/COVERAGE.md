@@ -13,15 +13,16 @@ configurations they identify.
 ## Enforcement
 
 `make test` runs source-derived manifest verifiers with `--require-complete`,
-native checks, kvikdos tests, and selected QEMU suites. It does not run every
-standalone emulator target. Build first; runtime prerequisites also trigger
+native checks, kvikdos tests, and the QEMU suites. Tests that need 86Box,
+special media or an experimental build are in [run-by-hand.txt](run-by-hand.txt). Build first; runtime prerequisites also trigger
 build/deployment where declared. See the [Makefile](../Makefile) for the live
 suite and [EMULATION.md](../EMULATION.md) for hardware-specific gates.
 
 Use `FAIL_ON_SKIP=1 make test` to reject skips in tests that support this policy.
 The [CI workflow](../.github/workflows/ci.yml) runs `make test-fast` on
 pushes to `master` and pull requests, excluding Markdown-only changes.
-Start it manually to include the full `make test` suite.
+Start it manually to include the full `make test` suite; each job builds DOS
+and runs one of the groups of tests in the Makefile.
 
 A manifest check validates evidence registration. It does not execute every
 referenced test or prove retail parity.

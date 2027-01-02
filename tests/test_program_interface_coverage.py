@@ -5,6 +5,8 @@ import argparse
 import json
 from pathlib import Path
 
+from suite import suite
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -40,7 +42,7 @@ def main():
         )
 
     valid_classes = {"positional", "positional_interactive", "interactive", "keyword", "stream", "bootstrap"}
-    ci_corpus = (ROOT / "Makefile").read_text() + (ROOT / ".github/workflows/ci.yml").read_text()
+    scripts = suite()
     for program, item in specialized.items():
         if item.get("class") not in valid_classes:
             raise AssertionError(f"{program}: invalid interface class {item.get('class')!r}")
@@ -58,8 +60,8 @@ def main():
             if not (ROOT / relative).is_file():
                 raise AssertionError(f"{program}: missing evidence file {relative}")
         runnable = [relative for relative in evidence if relative.endswith(".sh")]
-        if not runnable or not any(relative in ci_corpus for relative in runnable):
-            raise AssertionError(f"{program}: evidence is not wired into CI")
+        if not runnable or not any(relative in scripts for relative in runnable):
+            raise AssertionError(f"{program}: evidence is not in `make test`")
 
     print(f"Shipped executable interfaces: {len(shipped)}")
     print(f"  source-derived switch grammars: {len(utility)}")

@@ -1,0 +1,62 @@
+# Tests that `make test` does not run, and what they need.
+
+# 86Box or DOSBox-X with the files of a real computer
+test_86box_286_boot.sh
+test_86box_guest_exit.py
+test_baltic_country_86box.py
+test_baltic_display_86box.py
+test_baltic_legacy_keyboard_86box.py
+test_baltic_legacy_lifecycle_86box.py
+test_baltic_resources_86box.py
+test_dwed_286_86box.py
+test_dwed_legacy_dosbox.py
+test_himem_286_86box.sh
+test_platform_286_86box.sh
+test_pre386_memory_86box.sh
+test_ru_country_86box.py
+test_ru_display_86box.py
+test_ru_legacy_keyboard_86box.py
+test_startup_reboot_286_86box.sh
+
+# DWED, which is a separate build
+test_dwed_metadata_startup.py
+test_dwed_package.py
+test_dwed_qemu.py
+test_dwed_startup_memory.py
+
+# Other programs or retail DOS
+test_dosemu2_qemu.py
+test_lfn_vc_qemu.sh
+
+# Experimental memory layouts, with an image or a fixture as an argument
+test_bios_clock_callback_qemu.py
+test_bios_clock_retirement_qemu.py
+test_bios_drive_graph_qemu.py
+test_bios_int19_qemu.py
+test_bios_media_density_qemu.py
+test_bios_mux_retirement_qemu.py
+test_bios_ps2_status_qemu.py
+test_bios_track_layout_qemu.py
+test_command_comspec_qemu.py
+test_command_high_resident_qemu.py
+test_command_upper_data_qemu.py
+test_command_upper_failure_qemu.py
+test_command_upper_int2e_qemu.py
+test_command_upper_stack.py
+test_composed_app_lifecycle_qemu.py
+test_composed_memory_failures_qemu.py
+test_composed_promotion_profiles_qemu.py
+test_composed_provider_cancel_qemu.py
+test_dos_char_retirement_qemu.py
+test_dos_console_workspace_qemu.py
+test_dos_dispatch_retirement_qemu.py
+test_emm_admin_early_exit.py
+test_emm_error_continuation_qemu.py
+test_himem_move_a20_qemu.py
+test_paired_dos_low_qemu.py
+test_sft_retirement_qemu.py
+test_software_reboot_guards_qemu.py
+test_software_reboot_qemu.py
+test_stack_pool_retirement_qemu.py
+test_umb_subpage_composition.py
+test_xms_copy_windows_qemu.py

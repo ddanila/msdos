@@ -12,7 +12,7 @@ on:
         required: false
         type: string
       draft:
-        description: Create as draft release
+        description: Create as draft release, to write its notes before it is public
         required: true
         default: true
         type: boolean
@@ -72,7 +72,6 @@ jobs:
           name: ${{ inputs.name || inputs.tag }}
           draft: ${{ inputs.draft }}
           prerelease: ${{ inputs.prerelease }}
-          generate_release_notes: true
           files: |
             out/floppy-minimal.img
             out/floppy-extras.img

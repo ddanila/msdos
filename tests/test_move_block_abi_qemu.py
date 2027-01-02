@@ -39,7 +39,7 @@ def main():
 
     run(ROOT / "bin/jwasm-masm", "-I.", "probe.asm,probe.obj;", cwd=work)
     run(ROOT / "bin/wlink", "probe.obj,probe.exe,probe.map;", cwd=work)
-    run(ROOT / "bin/exe2bin", "probe.exe", "probe.com", cwd=work)
+    run(ROOT / "bin/exe2bin", "PROBE.EXE", "probe.com", cwd=work)
     image = work / "boot.img"
     shutil.copyfile(args.image, image)
     env = dict(os.environ, MTOOLS_SKIP_CHECK="1", MTOOLS_NO_VFAT="1")

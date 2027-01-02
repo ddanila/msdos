@@ -3,10 +3,9 @@
 set -uo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-SRC="$REPO_ROOT/src"
 OUT="$REPO_ROOT/out"
 FLOPPY="${FLOPPY_IMAGE:-$OUT/floppy.img}"
-COMMAND_COM="${MEMORY_CORE_DIR:-$SRC/CMD/COMMAND}/COMMAND.COM"
+SYS_FILES="$OUT/sys-files"
 SYS_BASE="$OUT/floppy-sys-base.img"
 
 SYS_BOOT="$OUT/floppy-sys-boot.img"
@@ -46,16 +45,15 @@ echo "Building test images..."
 # Some real BIOSes, and this DOS FORMAT implementation, derive the secondary
 # drive's default media behavior from the boot-drive class.
 dd if=/dev/zero bs=512 count=2880 of="$SYS_BASE" status=none
-dd if="$SRC/BOOT/MSBOOT.BIN" of="$SYS_BASE" bs=1 skip=31744 count=512 conv=notrunc status=none
-"$REPO_ROOT/bin/patch-bpb" "$SYS_BASE"
+# The boot sector and the files are those of the floppy.
+dd if="$FLOPPY" of="$SYS_BASE" bs=512 count=1 conv=notrunc status=none
 mformat -i "$SYS_BASE" -k ::
-mcopy -i "$SYS_BASE" "$SRC/BIOS/IO.SYS" ::IO.SYS
-mcopy -i "$SYS_BASE" "$SRC/DOS/MSDOS.SYS" ::MSDOS.SYS
-mcopy -i "$SYS_BASE" "$SRC/BIOS/SYSMENU.OVL" ::SYSMENU.OVL
-mcopy -i "$SYS_BASE" "$COMMAND_COM" ::COMMAND.COM
-mcopy -i "$SYS_BASE" "$SRC/CMD/FORMAT/FORMAT.COM" ::FORMAT.COM
-mcopy -i "$SYS_BASE" "$SRC/CMD/SYS/SYS.COM" ::SYS.COM
-mcopy -i "$SYS_BASE" "$SRC/CMD/MIRROR/MIRROR.COM" ::MIRROR.COM
+rm -rf "$SYS_FILES"
+mkdir -p "$SYS_FILES"
+for file in IO.SYS MSDOS.SYS SYSMENU.OVL COMMAND.COM FORMAT.COM SYS.COM MIRROR.COM; do
+    mcopy -i "$FLOPPY" "::$file" "$SYS_FILES/$file" || exit 1
+    mcopy -i "$SYS_BASE" "$SYS_FILES/$file" "::$file" || exit 1
+done
 cp "$SYS_BASE" "$SYS_BOOT"
 nasm -f bin "$REPO_ROOT/tests/qemu_exit.asm" -o "$EXIT_COM"
 mcopy -o -i "$SYS_BOOT" "$EXIT_COM" ::QEXIT.COM
@@ -116,14 +114,14 @@ else
     fail "SYS did not install the MSDOS5.0 boot-sector OEM identifier"
 fi
 
-if cmp -s "$SRC/BIOS/SYSMENU.OVL" <(mtype -i "$SYS_TARGET" ::SYSMENU.OVL 2>/dev/null) \
+if cmp -s "$SYS_FILES/SYSMENU.OVL" <(mtype -i "$SYS_TARGET" ::SYSMENU.OVL 2>/dev/null) \
     && grep -Eq 'SHR.*SYSMENU' <<<"$(mattrib -i "$SYS_TARGET" ::SYSMENU.OVL)"; then
     ok "SYS transferred and protected the CONFIG menu overlay"
 else
     fail "SYS did not transfer the CONFIG menu overlay exactly"
 fi
 
-mcopy -i "$SYS_TARGET" "$COMMAND_COM" ::COMMAND.COM
+mcopy -i "$SYS_TARGET" "$SYS_FILES/COMMAND.COM" ::COMMAND.COM
 mcopy -o -i "$SYS_TARGET" "$EXIT_COM" ::QEXIT.COM
 printf '@ECHO OFF\r\nCTTY AUX\r\nVER\r\nQEXIT.COM\r\n' | mcopy -o -i "$SYS_TARGET" - ::AUTOEXEC.BAT
 
@@ -178,7 +176,7 @@ wait "$QEMU_PID" || true
 QEMU_PID=
 exec 4>&-
 
-mcopy -o -i "$SYS_288_TARGET" "$COMMAND_COM" ::COMMAND.COM
+mcopy -o -i "$SYS_288_TARGET" "$SYS_FILES/COMMAND.COM" ::COMMAND.COM
 mcopy -o -i "$SYS_288_TARGET" "$EXIT_COM" ::QEXIT.COM
 printf '@ECHO OFF\r\nCTTY AUX\r\nVER\r\nQEXIT.COM\r\n' | \
     mcopy -o -i "$SYS_288_TARGET" - ::AUTOEXEC.BAT
