@@ -20,6 +20,8 @@ next:   call get
         je peek
         cmp al, 'W'
         je poke_word
+        cmp al, 'G'
+        je graphics
         cmp al, 'Q'
         jne next
         mov ax, 4C00h
@@ -51,6 +53,37 @@ number: int 0
         mov si, registers
         mov cx, 14
         call send
+        jmp next
+
+; G function page x y colour-mask: read or fill a 20x20 BIOS pixel
+; rectangle. This deliberately does not know the driver's memory layouts.
+graphics:
+        mov di, registers
+        mov cx, 7
+        call receive
+        mov dx, [registers+4]
+        mov si, 20
+.row:   mov cx, [registers+2]
+        mov di, 20
+.pixel: mov ax, cx
+        xor ax, dx
+        and al, [registers+6]
+        mov ah, [registers]
+        mov bh, [registers+1]
+        int 10h
+        cmp byte [registers], 0Dh
+        jne .next
+        push dx
+        call put
+        pop dx
+.next:  inc cx
+        dec di
+        jnz .pixel
+        inc dx
+        dec si
+        jnz .row
+        mov al, 'G'
+        call put
         jmp next
 
 peek:   mov di, registers

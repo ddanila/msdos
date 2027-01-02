@@ -48,6 +48,9 @@ sensitivity     dw 50,50                ; stored, but without effect
 threshold       dw 64
 presses         dw 9 dup (0)            ; count, x and y for each button
 releases        dw 9 dup (0)
+hot_x           dw 0
+hot_y           dw 0
+shape           dw 32 dup (0)
 STATE_SIZE      EQU $-state
 
 buttons         db 0
@@ -79,7 +82,7 @@ old19           dd 0
 old_irq         dd 0
 
 functions       dw reset, show, hide, status, set_position
-                dw press_info, release_info, limit_x, limit_y, nothing
+                dw press_info, release_info, limit_x, limit_y, set_shape
                 dw set_cursor, motion, set_handler, nothing, nothing
                 dw set_ratio, exclude, nothing, nothing, set_threshold
                 dw swap_handler, state_size_info, save_state, restore_state, no_alternate
@@ -149,6 +152,12 @@ reset:  call    erase
         push    cs
         pop     es
         xor     ax,ax
+        mov     hot_x,ax
+        mov     hot_y,ax
+        mov     si,offset arrow
+        mov     di,offset shape
+        mov     cx,32
+        rep     movsw
         mov     min_x,ax
         mov     min_y,ax
         mov     rest_x,ax
@@ -434,7 +443,9 @@ get_maximum:
         ret
 
 ; ---------------------------------------------------------------------------
-; The screen. In graphics modes the position is right, but no cursor is drawn.
+        include GRAPHICS.INC
+
+; The screen.
 
 ; Learn about the video mode. Limits that were those of the whole screen become
 ; those of the new one. Changes AX, BX, DX and ES.
@@ -553,6 +564,14 @@ rounded:
         ret
 
 moved:  call    clamp
+        cmp     drawn,2
+        jne     redraw
+        call    rounded
+        cmp     cx,last_x
+        jne     redraw
+        cmp     dx,last_y
+        jne     redraw
+        ret
 redraw: call    erase
 
 ; Put the cursor on the screen. Changes AX, BX, CX, DX, DI and ES.
@@ -561,8 +580,6 @@ draw:   cmp     visible,0
         cmp     suspended,0
         jne     draw_done
         call    geometry
-        cmp     graphics,0
-        jne     draw_done
         cmp     excluded,0
         je      not_excluded
         call    rounded
@@ -575,6 +592,8 @@ draw:   cmp     visible,0
         cmp     dx,exclude_y2
         jle     draw_done
 not_excluded:
+        cmp     graphics,0
+        jne     draw_graphics
         mov     ax,pos_y
         mov     cl,3
         shr     ax,cl
@@ -626,6 +645,8 @@ out_crtc:
 ; Take the cursor away, unless a program has written over it. Changes AX, DI, ES.
 erase:  cmp     drawn,0
         je      erase_done
+        cmp     drawn,2
+        je      erase_graphics
         mov     drawn,0
         les     di,drawn_at
         mov     ax,drawn_cell
@@ -676,6 +697,7 @@ new_mode:
         push    es
         push    cs
         pop     ds
+        cld
         mov     suspended,1
         call    erase
         pop     es
@@ -694,6 +716,7 @@ new_mode:
         push    es
         push    cs
         pop     ds
+        cld
         mov     suspended,0
         call    geometry                ; also while the cursor is hidden
         call    draw
@@ -714,6 +737,7 @@ int19   proc far
         cld
         push    cs
         pop     ds
+        call    erase
         call    hardware_off
         cli
         xor     ax,ax

@@ -124,6 +124,12 @@ class Machine:
         self.serial.sendall(struct.pack('<c3H', b'W', segment, offset, word))
         assert self.take(1) == b'W'
 
+    def pixels(self, x, y, page=0, fill=None):
+        self.serial.sendall(struct.pack('<cBBHHB', b'G', 13 if fill is None else 12, page, x, y, fill or 0))
+        result = self.take(400) if fill is None else None
+        assert self.take(1) == b'G'
+        return result
+
     def cell(self, column, row, columns=80, page=0):
         return struct.unpack('<H', self.memory(0xB800, page + 2 * (row * columns + column), 2))[0]
 
@@ -227,6 +233,40 @@ def check_hardware(machine, kind, irq):
     machine.wait(machine.status, (0, 360, 96))
 
 
+def check_graphics(m, mode, width, height, colour, page=0):
+    m.call(0x10, mode)
+    m.mouse(0)
+    m.mouse(0x1D, page)
+    scale = 640 // width
+    # Deliberately asymmetric masks exercise all four operations and bit order.
+    masks = [(0xCCCC, 0x5555 ^ (1 << row)) for row in range(16)]
+    for i, word in enumerate(sum(zip(*masks), ())):
+        m.poke(m.segment, 0x1000 + 2*i, word)
+    for x, y, hx, hy in [(37, 39, 3, 2), (0, 0, 7, 9), (width-1, 0, 4, 5),
+                         (0, height-1, 5, 6), (width-1, height-1, 7, 8), (31, 31, -2, -2)]:
+        u, v = x-hx, y-hy
+        a, b = max(0, min(u-2, width-20)), max(0, min(v-2, height-20))
+        m.mouse(9, hx, hy, 0x1000, es=m.segment)
+        m.mouse(4, cx=x*scale, dx=y)
+        m.pixels(a, b, page, colour & 127)
+        before = m.pixels(a, b, page)
+        expected = bytearray(before)
+        for i, old in enumerate(before):
+            col, row = a + i%20 - u, b + i//20 - v
+            if 0 <= col < 16 and 0 <= row < 16:
+                screen, cursor = masks[row]
+                bit = 0x8000 >> col
+                expected[i] = (old if screen & bit else 0) ^ (colour if cursor & bit else 0)
+        m.mouse(1)
+        actual = m.pixels(a, b, page)
+        assert actual == expected, (mode, x, y, next((i, c, expected[i]) for i, c in enumerate(actual) if c != expected[i]))
+        m.mouse(4, cx=(x+1)*scale, dx=y+1)
+        m.mouse(2)
+        assert m.pixels(a, b, page) == before, (mode, x, y, 'restore')
+    m.mouse(0)
+    m.call(0x10, 3)
+
+
 def check_functions(machine):
     """What does not depend on the kind of mouse."""
     # Limits
@@ -325,7 +365,9 @@ def check_functions(machine):
     assert (machine.cell(40, 12), machine.cell(40, 12, page=0x1000)) == (0x0720, 0x7020)
     machine.mouse(0)
 
-    # Graphics: positions in pixels, and the picture is left alone
+    check_graphics(machine, 0x13, 320, 200, 255)
+
+    # Graphics: positions in pixels and a hidden cursor leaves the picture alone
     for mode, limit, place in (0x12, (639, 479), (321, 240)), (0x13, (639, 199), (320, 100)), (6, (639, 199), (321, 100)):
         machine.call(0x10, mode)
         machine.mouse(0)
@@ -334,6 +376,7 @@ def check_functions(machine):
         machine.send(x=1)
         machine.wait(lambda: machine.mouse(0x0B)[2], 1)
         assert machine.status() == (0, *place), mode
+        machine.mouse(2)
         segment = 0xB800 if mode == 6 else 0xA000
         assert machine.memory(segment, 0, 0x4000) == bytes(0x4000), mode
     machine.call(0x10, 3)
